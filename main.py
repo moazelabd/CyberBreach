@@ -1,5 +1,7 @@
+import os
 from scheduler import Process, ALGORITHMS, compute_metrics, averages
 from scheduler.presets import PRESETS
+from scheduler.gantt import plot_gantt
 from scheduler.compare import compare_all, best_algorithms, comparison_table
 from scheduler.input import ask_processes
 
@@ -47,3 +49,9 @@ if __name__ == "__main__":
     print("\n=== Comparison ===")
     print(comparison_table(results))
     print("Best (min avg waiting time):", ", ".join(best_algorithms(results)))
+    if input("\nSave Gantt charts as PNG in ./output? (y/N) ").strip().lower() == "y":
+        os.makedirs("output", exist_ok=True)
+        for name, r in results.items():
+            path = f"output/gantt_{name}.png"
+            plot_gantt(r["gantt"], f"{name} - Gantt", path)
+            print("saved", path)
