@@ -9,7 +9,7 @@ Lower priority number = higher priority.
 
 ## Run
 ```
-python main.py
+python main.py          # pick a preset mission or enter custom scripts
 python -m pytest
 ```
 
@@ -17,6 +17,8 @@ python -m pytest
 ```
 scheduler/process.py     Process + input validation
 scheduler/algorithms.py  FCFS / SJF / SRTF / Priority -> Gantt segments
+scheduler/presets.py     convoy / preemption / starvation scenarios
+scheduler/input.py       input parsing + validation, CLI input loop
 scheduler/metrics.py     CT, TAT, WT, RT + averages
 main.py                  demo: runs all algorithms and compares avg waiting time
 tests/                   unit tests
@@ -24,6 +26,6 @@ tests/                   unit tests
 
 ## TODO
 - GUI (Pygame/Tkinter) + Gantt chart
-- Input from user / presets (convoy effect, starvation)
+
 - Trace meter / ICE mechanics, S-Rank grading
 - Extended: Round Robin, Preemptive Priority, HRRN, MLFQ

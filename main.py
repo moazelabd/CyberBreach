@@ -1,4 +1,6 @@
 from scheduler import Process, ALGORITHMS, compute_metrics, averages
+from scheduler.presets import PRESETS
+from scheduler.input import ask_processes
 
 SAMPLE = [
     Process("Firewall_Bypass.exe", 0, 8, 3),
@@ -21,7 +23,23 @@ def show(name, procs):
     return avg["WT"]
 
 
+def choose_scenario():
+    print("Choose a mission:")
+    keys = list(PRESETS)
+    for i, k in enumerate(keys, 1):
+        print(f"  {i}. {PRESETS[k][0]}")
+    print(f"  {len(keys) + 1}. Custom scripts (manual input)")
+    print(f"  {len(keys) + 2}. Default sample")
+    choice = input("> ").strip()
+    if choice.isdigit() and 1 <= int(choice) <= len(keys):
+        return PRESETS[keys[int(choice) - 1]][1]
+    if choice == str(len(keys) + 1):
+        return ask_processes()
+    return SAMPLE
+
+
 if __name__ == "__main__":
-    results = {name: show(name, SAMPLE) for name in ALGORITHMS}
+    procs = choose_scenario()
+    results = {name: show(name, procs) for name in ALGORITHMS}
     best = min(results, key=results.get)
     print(f"\nBest (min avg waiting time): {best} -> {results[best]:.2f}")
