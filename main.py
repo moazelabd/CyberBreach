@@ -1,5 +1,6 @@
 from scheduler import Process, ALGORITHMS, compute_metrics, averages
 from scheduler.presets import PRESETS
+from scheduler.compare import compare_all, best_algorithms, comparison_table
 from scheduler.input import ask_processes
 
 SAMPLE = [
@@ -40,6 +41,9 @@ def choose_scenario():
 
 if __name__ == "__main__":
     procs = choose_scenario()
-    results = {name: show(name, procs) for name in ALGORITHMS}
-    best = min(results, key=results.get)
-    print(f"\nBest (min avg waiting time): {best} -> {results[best]:.2f}")
+    for name in ALGORITHMS:
+        show(name, procs)
+    results = compare_all(procs)
+    print("\n=== Comparison ===")
+    print(comparison_table(results))
+    print("Best (min avg waiting time):", ", ".join(best_algorithms(results)))
