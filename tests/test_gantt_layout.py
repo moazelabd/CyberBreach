@@ -22,3 +22,12 @@ def test_idle_row_is_grey_and_last():
     rects, _, _, labels = layout_gantt(fcfs([Process("A", 3, 2)]), 600)
     assert labels[-1][1] == "IDLE"
     assert [r for r in rects if r["pid"] == "IDLE"][0]["color"] == "#555555"
+
+
+def test_upto_clips_but_keeps_scale():
+    g = srtf(PRESETS["preemption"][1])
+    full = layout_gantt(g, 800)
+    part = layout_gantt(g, 800, upto=3)
+    assert max(r["end"] for r in part[0]) == 3
+    assert len(part[3]) == len(full[3])
+    assert layout_gantt(g, 800, upto=0)[0] == []

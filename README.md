@@ -26,6 +26,7 @@ scheduler/gantt.py       Gantt chart PNG (matplotlib)
 gui/model.py             GUI state/logic (no tkinter, unit tested)
 gui/gantt_layout.py     Gantt canvas layout math (no tkinter, unit tested)
 gui/app.py               Tkinter window: script queue, presets, run, metrics table
+scheduler/stepper.py     single-cycle stepper: PCB states + preemption log
 scheduler/metrics.py     CT, TAT, WT, RT + averages
 main.py                  demo: runs all algorithms and compares avg waiting time
 tests/                   unit tests

@@ -4,6 +4,7 @@ from tkinter import ttk, messagebox
 from scheduler.algorithms import ALGORITHMS
 from scheduler.presets import PRESETS
 from scheduler.compare import compare_all, best_algorithms
+from scheduler.stepper import Stepper
 from .model import TaskTable
 from .gantt_layout import layout_gantt
 
@@ -15,7 +16,7 @@ class App(tk.Tk):
         super().__init__()
         self.title("CyberBreach: Mainframe Execution Scheduler")
         self.configure(bg=BG)
-        self.geometry("900x600")
+        self.geometry("1000x860")
         self.table = TaskTable()
         self._style()
         self._build_form()
@@ -90,6 +91,33 @@ class App(tk.Tk):
         self.canvas.pack(fill="x", padx=4, pady=4)
         self.canvas.bind("<Configure>", lambda e: self.draw_gantt())
         self.gantt = None
+        self.stepper = None
+        self.playing = False
+        self._build_stepper(f)
+
+    def _build_stepper(self, parent):
+        bar = ttk.Frame(parent)
+        bar.pack(fill="x", padx=4)
+        ttk.Button(bar, text="Reset", command=self.on_reset).pack(side="left")
+        ttk.Button(bar, text="Step +1 cycle", command=self.on_step).pack(side="left", padx=4)
+        self.play_btn = ttk.Button(bar, text="Play", command=self.on_play)
+        self.play_btn.pack(side="left")
+        self.cycle_label = ttk.Label(bar, text="")
+        self.cycle_label.pack(side="left", padx=10)
+        cols = ("pid", "status", "remaining")
+        self.pcb_view = ttk.Treeview(parent, columns=cols, show="headings", height=4)
+        for c in cols:
+            self.pcb_view.heading(c, text={"pid": "PCB", "status": "Status",
+                                           "remaining": "Remaining burst"}[c])
+            self.pcb_view.column(c, width=120 if c != "pid" else 220)
+        for status, color in (("RUNNING", "#00ff9c"), ("PREEMPTED", "#ff2e88"),
+                              ("DONE", "#667788"), ("READY", "#ffd166"),
+                              ("NOT_ARRIVED", "#445566")):
+            self.pcb_view.tag_configure(status, foreground=color)
+        self.pcb_view.pack(fill="x", padx=4, pady=4)
+        self.log = tk.Text(parent, height=5, bg="#111820", fg=FG, state="disabled",
+                           font=("Consolas", 9))
+        self.log.pack(fill="x", padx=4, pady=(0, 4))
 
     # --- actions -------------------------------------------------------
     def refresh_tasks(self):
@@ -129,7 +157,9 @@ class App(tk.Tk):
         c.delete("all")
         if not self.gantt:
             return
-        rects, ticks, height, labels = layout_gantt(self.gantt, max(c.winfo_width(), 400))
+        upto = self.stepper.t if self.stepper else None
+        rects, ticks, height, labels = layout_gantt(self.gantt, max(c.winfo_width(), 400),
+                                                    upto=upto)
         c.config(height=height)
         for y, pid in labels:
             c.create_text(8, y, text=pid, anchor="w", fill=FG, font=("Consolas", 9))
@@ -160,7 +190,67 @@ class App(tk.Tk):
             self.result_view.insert("", "end", values=(pid, r["CT"], r["TAT"], r["WT"], r["RT"]))
         self.avg_label.config(
             text=f"Avg TAT = {avg['TAT']:.2f}   Avg WT = {avg['WT']:.2f}   Avg RT = {avg['RT']:.2f}")
+        self.stepper = Stepper(self.table.procs, self.gantt)
+        self.stepper.t = self.stepper.total  # show the whole run; Reset to step through it
+        self.playing = False
+        self.play_btn.config(text="Play")
+        self.write_log(clear=True)
+        self.refresh_stepper()
+
+    def refresh_stepper(self):
         self.draw_gantt()
+        self.pcb_view.delete(*self.pcb_view.get_children())
+        if self.stepper:
+            for pid, st in self.stepper.pcb_state().items():
+                self.pcb_view.insert("", "end", values=(pid, st["status"], st["remaining"]),
+                                     tags=(st["status"],))
+            self.cycle_label.config(text=f"cycle {self.stepper.t} / {self.stepper.total}")
+
+    def write_log(self, lines=(), clear=False):
+        self.log.config(state="normal")
+        if clear:
+            self.log.delete("1.0", "end")
+        for line in lines:
+            self.log.insert("end", line + "\n")
+        self.log.see("end")
+        self.log.config(state="disabled")
+
+    def on_step(self):
+        if not self.stepper or self.stepper.finished:
+            return
+        self.write_log(self.stepper.step())
+        self.refresh_stepper()
+
+    def on_reset(self):
+        if not self.stepper:
+            return
+        self.playing = False
+        self.play_btn.config(text="Play")
+        self.stepper.reset()
+        self.write_log(clear=True)
+        self.refresh_stepper()
+
+    def on_play(self):
+        if not self.stepper:
+            return
+        self.playing = not self.playing
+        self.play_btn.config(text="Pause" if self.playing else "Play")
+        if self.playing:
+            if self.stepper.finished:
+                self.on_reset()
+                self.playing = True
+                self.play_btn.config(text="Pause")
+            self._tick()
+
+    def _tick(self):
+        if not self.playing:
+            return
+        if self.stepper.finished:
+            self.playing = False
+            self.play_btn.config(text="Play")
+            return
+        self.on_step()
+        self.after(500, self._tick)
 
 
 def run():

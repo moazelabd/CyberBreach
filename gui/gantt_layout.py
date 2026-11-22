@@ -3,14 +3,15 @@
 PALETTE = ["#00ff9c", "#ff2e88", "#00b7ff", "#ffd166", "#b388ff", "#ff8a65", "#4dd0e1", "#aed581"]
 
 
-def layout_gantt(gantt, width, row_height=28, left=170, top=10, right=20):
+def layout_gantt(gantt, width, row_height=28, left=170, top=10, right=20, upto=None):
     """Turn (pid, start, end) segments into drawable rectangles.
 
     Returns (rects, ticks, total_height, labels):
       rects  - list of dicts: pid, x0, y0, x1, y1, color, start, end
       ticks  - list of (x, time) for the time axis
       labels - list of (y_center, pid) for the row names
-    One row per script (IDLE last, grey).
+    One row per script (IDLE last, grey). With `upto` only the first `upto`
+    cycles are drawn, but rows and scale still use the full schedule.
     """
     end_time = gantt[-1][2]
     pids = []
@@ -24,6 +25,10 @@ def layout_gantt(gantt, width, row_height=28, left=170, top=10, right=20):
 
     rects = []
     for pid, start, end in gantt:
+        if upto is not None:
+            if start >= upto:
+                continue
+            end = min(end, upto)
         y0 = top + row[pid] * row_height
         rects.append({
             "pid": pid, "start": start, "end": end,
