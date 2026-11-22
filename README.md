@@ -10,6 +10,7 @@ Lower priority number = higher priority.
 ## Run
 ```
 pip install -r requirements.txt
+python gui_main.py      # desktop GUI (Tkinter)
 python main.py          # pick a preset mission or enter custom scripts
 python -m pytest
 ```
@@ -22,6 +23,8 @@ scheduler/presets.py     convoy / preemption / starvation scenarios
 scheduler/input.py       input parsing + validation, CLI input loop
 scheduler/compare.py     run all algorithms on the same tasks + comparison table
 scheduler/gantt.py       Gantt chart PNG (matplotlib)
+gui/model.py             GUI state/logic (no tkinter, unit tested)
+gui/app.py               Tkinter window: script queue, presets, run, metrics table
 scheduler/metrics.py     CT, TAT, WT, RT + averages
 main.py                  demo: runs all algorithms and compares avg waiting time
 tests/                   unit tests
