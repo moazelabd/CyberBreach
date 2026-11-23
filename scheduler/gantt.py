@@ -4,6 +4,8 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
+from .algorithms import SPECIAL
+
 
 def plot_gantt(gantt, title="Gantt chart", path=None):
     """Draw a Gantt chart from (pid, start, end) segments.
@@ -14,22 +16,24 @@ def plot_gantt(gantt, title="Gantt chart", path=None):
     """
     pids = []
     for pid, _, _ in gantt:
-        if pid != "IDLE" and pid not in pids:
+        if pid not in SPECIAL and pid not in pids:
             pids.append(pid)
-    row = {pid: i for i, pid in enumerate(pids)}
+    extra = [s for s in SPECIAL if any(g[0] == s for g in gantt)]
+    row = {pid: i for i, pid in enumerate(pids + extra)}
     colors = plt.get_cmap("tab10")
 
-    fig, ax = plt.subplots(figsize=(max(6, gantt[-1][2] * 0.5), 0.6 * len(pids) + 1.5))
+    fig, ax = plt.subplots(figsize=(max(6, gantt[-1][2] * 0.5), 0.6 * len(row) + 1.5))
     for pid, start, end in gantt:
-        if pid == "IDLE":
-            ax.barh(len(pids), end - start, left=start, color="lightgrey", edgecolor="black")
+        if pid in SPECIAL:
+            ax.barh(row[pid], end - start, left=start, edgecolor="black",
+                    color="lightgrey" if pid == "IDLE" else "orange")
         else:
             ax.barh(row[pid], end - start, left=start, color=colors(row[pid] % 10), edgecolor="black")
     for (a, _, e1), (b, s2, _) in zip(gantt, gantt[1:]):
-        if a != "IDLE" and b != "IDLE" and e1 == s2:
+        if a not in SPECIAL and b not in SPECIAL and e1 == s2:
             ax.axvline(s2, color="black", linestyle="--", linewidth=0.5)
 
-    labels = pids + (["IDLE"] if any(g[0] == "IDLE" for g in gantt) else [])
+    labels = pids + extra
     ax.set_yticks(range(len(labels)))
     ax.set_yticklabels(labels)
     ax.invert_yaxis()

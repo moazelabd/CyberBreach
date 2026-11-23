@@ -31,3 +31,10 @@ def test_upto_clips_but_keeps_scale():
     assert max(r["end"] for r in part[0]) == 3
     assert len(part[3]) == len(full[3])
     assert layout_gantt(g, 800, upto=0)[0] == []
+
+
+def test_cs_row_is_orange_and_after_scripts():
+    P = [Process("A", 0, 5), Process("B", 1, 1)]
+    rects, _, _, labels = layout_gantt(srtf(P, cs_cost=1), 600)
+    assert labels[-1][1] == "CS"
+    assert [r for r in rects if r["pid"] == "CS"][0]["color"] == "#ff8c00"

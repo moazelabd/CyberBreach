@@ -1,5 +1,8 @@
 """Pure layout math for the Gantt canvas (no tkinter, unit tested)."""
 
+from scheduler.algorithms import SPECIAL
+
+SPECIAL_COLORS = {"IDLE": "#555555", "CS": "#ff8c00"}
 PALETTE = ["#00ff9c", "#ff2e88", "#00b7ff", "#ffd166", "#b388ff", "#ff8a65", "#4dd0e1", "#aed581"]
 
 
@@ -16,10 +19,11 @@ def layout_gantt(gantt, width, row_height=28, left=170, top=10, right=20, upto=N
     end_time = gantt[-1][2]
     pids = []
     for pid, _, _ in gantt:
-        if pid != "IDLE" and pid not in pids:
+        if pid not in SPECIAL and pid not in pids:
             pids.append(pid)
-    if any(p == "IDLE" for p, _, _ in gantt):
-        pids.append("IDLE")
+    for special in SPECIAL:  # IDLE row, then CS (context-switch overhead) row, only if present
+        if any(p == special for p, _, _ in gantt):
+            pids.append(special)
     row = {pid: i for i, pid in enumerate(pids)}
     scale = (width - left - right) / end_time
 
@@ -34,7 +38,7 @@ def layout_gantt(gantt, width, row_height=28, left=170, top=10, right=20, upto=N
             "pid": pid, "start": start, "end": end,
             "x0": left + start * scale, "x1": left + end * scale,
             "y0": y0, "y1": y0 + row_height - 6,
-            "color": "#555555" if pid == "IDLE" else PALETTE[row[pid] % len(PALETTE)],
+            "color": SPECIAL_COLORS.get(pid) or PALETTE[row[pid] % len(PALETTE)],
         })
     labels = [(top + i * row_height + (row_height - 6) / 2, pid) for i, pid in enumerate(pids)]
     ticks = [(left + t * scale, t) for t in range(end_time + 1)]

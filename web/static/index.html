@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CyberBreach: Mainframe Execution Scheduler</title>
+<style>
+  :root { --bg:#0b0f14; --panel:#111820; --fg:#00ff9c; --pink:#ff2e88; --dim:#8899aa; }
+  body { background:var(--bg); color:var(--fg); font-family:Consolas,monospace; margin:0; padding:16px; }
+  h1 { color:var(--pink); font-size:1.3rem; margin:0 0 12px; }
+  fieldset { border:1px solid #1b2530; margin:0 0 12px; background:var(--panel); }
+  legend { color:var(--pink); }
+  input,select,button { background:#0b0f14; color:var(--fg); border:1px solid #1b2530; padding:4px 8px; font:inherit; }
+  button { cursor:pointer; } button:hover { border-color:var(--fg); }
+  table { border-collapse:collapse; width:100%; } th,td { text-align:left; padding:3px 10px; border-bottom:1px solid #1b2530; }
+  th { color:var(--pink); }
+  #err { color:var(--pink); min-height:1.2em; }
+  .meter { background:var(--panel); border:1px solid #1b2530; width:300px; height:16px; display:inline-block; vertical-align:middle; }
+  .meter div { height:100%; background:var(--fg); } .meter.hot div { background:var(--pink); }
+  canvas { background:var(--panel); width:100%; display:block; }
+  .row { margin:6px 0; } .dim { color:var(--dim); }
+</style>
+</head>
+<body>
+<h1>CYBERBREACH // MAINFRAME EXECUTION SCHEDULER</h1>
+
+<fieldset><legend> Mission </legend>
+  <select id="preset"></select> <button id="load">Load</button>
+  <span class="dim">or add scripts manually:</span>
+  <div class="row">
+    <input id="n" placeholder="name" size="16"> <input id="a" placeholder="arrival" value="0" size="6">
+    <input id="b" placeholder="burst" size="6"> <input id="p" placeholder="priority" value="5" size="6">
+    <button id="add">Add</button> <button id="clear">Clear</button>
+  </div>
+  <table id="queue"><thead><tr><th>Script</th><th>Arrival</th><th>Burst</th><th>Priority</th><th></th></tr></thead><tbody></tbody></table>
+</fieldset>
+
+<fieldset><legend> Run </legend>
+  Algorithm <select id="algo"></select>
+  q <input id="q" value="2" size="3">
+  <label><input type="checkbox" id="aging"> Priority aging</label>
+  <label><input type="checkbox" id="real"> Realistic Kernel Mode</label>
+  <button id="run">RUN</button> <button id="cmp">Compare all</button>
+  <div id="err"></div>
+</fieldset>
+
+<fieldset><legend> Mainframe defenses </legend>
+  Firewall Trace <span class="meter" id="meter"><div style="width:0"></div></span> <span id="trace">-</span>
+  &nbsp; <span id="ice">ICE: -</span> &nbsp; <span id="rank" style="color:var(--pink)">Rank: -</span>
+  <div class="row dim" id="advice"></div>
+</fieldset>
+
+<fieldset><legend> Gantt (click a block for the Bottleneck Autopsy) </legend>
+  <canvas id="gantt" height="200"></canvas>
+  <div class="row" id="autopsy"></div>
+</fieldset>
+
+<fieldset><legend> Metrics </legend>
+  <table id="metrics"><thead><tr><th>Script</th><th>CT</th><th>TAT</th><th>WT</th><th>RT</th></tr></thead><tbody></tbody></table>
+  <div class="row" id="avg"></div>
+  <table id="compare"></table>
+</fieldset>
+
+<script>
+const COLORS = ["#00ff9c","#ff2e88","#00b7ff","#ffd166","#b388ff","#ff8a65","#4dd0e1","#aed581"];
+let procs = [], meta = null, mission = null, lastGantt = null, rects = [], lastRun = null;
+const $ = id => document.getElementById(id);
+const text = (el, s) => { el.textContent = s; };
+
+function td(row, value) { const c = document.createElement("td"); c.textContent = value; row.appendChild(c); return c; }
+
+function renderQueue() {
+  const body = $("queue").tBodies[0]; body.replaceChildren();
+  procs.forEach((p, i) => {
+    const r = body.insertRow();
+    [p.pid, p.arrival, p.burst, p.priority].forEach(v => td(r, v));
+    const b = document.createElement("button"); b.textContent = "x";
+    b.onclick = () => { procs.splice(i, 1); mission = null; renderQueue(); };
+    td(r, "").appendChild(b);
+  });
+}
+
+async function post(url, body) {
+  const res = await fetch(url, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+  const data = await res.json();
+  if (!res.ok) { text($("err"), data.error || "Request failed"); return null; }
+  text($("err"), ""); return data;
+}
+
+function drawGantt(gantt) {
+  lastGantt = gantt; rects = [];
+  const cv = $("gantt"), dpr = window.devicePixelRatio || 1;
+  const W = cv.clientWidth, left = 170, rowH = 28;
+  const pids = [...new Set(gantt.map(g => g[0]).filter(p => p !== "IDLE" && p !== "CS"))];
+  ["IDLE", "CS"].forEach(s => { if (gantt.some(g => g[0] === s)) pids.push(s); });
+  const H = 10 + pids.length * rowH + 30;
+  cv.width = W * dpr; cv.height = H * dpr; cv.style.height = H + "px";
+  const c = cv.getContext("2d"); c.scale(dpr, dpr); c.clearRect(0, 0, W, H);
+  const end = gantt[gantt.length - 1][2], scale = (W - left - 20) / end;
+  c.font = "12px Consolas"; c.textBaseline = "middle";
+  pids.forEach((p, i) => { c.fillStyle = "#00ff9c"; c.fillText(p, 8, 10 + i * rowH + 11); });
+  gantt.forEach(([pid, s, e]) => {
+    const i = pids.indexOf(pid), x = left + s * scale, y = 10 + i * rowH, w = (e - s) * scale;
+    c.fillStyle = pid === "IDLE" ? "#555" : pid === "CS" ? "#ff8c00" : COLORS[i % COLORS.length];
+    c.fillRect(x, y, w, rowH - 6); rects.push({pid, x, y, w, h: rowH - 6});
+  });
+  c.fillStyle = "#8899aa";
+  for (let t = 0; t <= end; t++) c.fillText(String(t), left + t * scale - 3, H - 12);
+}
+
+$("gantt").addEventListener("click", async ev => {
+  const b = ev.target.getBoundingClientRect(), x = ev.clientX - b.left, y = ev.clientY - b.top;
+  const hit = rects.find(r => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
+  if (!hit || hit.pid === "IDLE" || hit.pid === "CS" || !lastRun) return;
+  const row = lastRun.rows[hit.pid];
+  text($("autopsy"), `${hit.pid}: waited ${row.WT} cycles (arrival ${row.arrival}, completion ${row.CT}, response ${row.RT}).`);
+});
+
+function show(d) {
+  lastRun = d; drawGantt(d.gantt);
+  const body = $("metrics").tBodies[0]; body.replaceChildren();
+  for (const [pid, r] of Object.entries(d.rows)) { const tr = body.insertRow(); [pid, r.CT, r.TAT, r.WT, r.RT].forEach(v => td(tr, v)); }
+  text($("avg"), `Avg TAT ${d.avg.TAT.toFixed(2)}   Avg WT ${d.avg.WT.toFixed(2)}   Avg RT ${d.avg.RT.toFixed(2)}`);
+  text($("rank"), "RANK " + d.rank.rank + (d.rank.badge ? "  " + d.rank.badge : ""));
+  text($("advice"), d.advice.message + " | " + d.advice.notes.join(" | ") + " | Autopsy: " + d.autopsy.text);
+  const m = d.mission;
+  $("meter").firstElementChild.style.width = (m ? m.trace : 0) + "%";
+  $("meter").classList.toggle("hot", !!m && m.trace >= 75);
+  text($("trace"), m ? m.trace + "%" : "(load a mission to play the trace/ICE game)");
+  text($("ice"), m ? (m.ice.length ? "ICE LOCKDOWN: " + m.ice.join(", ") : "ICE: clear") + (m.passed ? "  -> BREACH SUCCESSFUL" : "  -> MISSION FAILED") : "ICE: -");
+}
+
+function payload() { return {procs, algorithm: $("algo").value, quantum: $("q").value, aging: $("aging").checked, realistic: $("real").checked, mission}; }
+
+$("run").onclick = async () => { const d = await post("/api/run", payload()); if (d) show(d); };
+$("cmp").onclick = async () => {
+  const d = await post("/api/compare", {procs, extended: true, quantum: $("q").value}); if (!d) return;
+  const t = $("compare"); t.replaceChildren();
+  const h = t.insertRow(); ["Algorithm", "Avg TAT", "Avg WT", "Avg RT", ""].forEach(v => { const c = document.createElement("th"); c.textContent = v; h.appendChild(c); });
+  for (const [n, r] of Object.entries(d.results)) { const tr = t.insertRow(); [n, r.avg.TAT.toFixed(2), r.avg.WT.toFixed(2), r.avg.RT.toFixed(2), d.best.includes(n) ? "<- best WT" : ""].forEach(v => td(tr, v)); }
+};
+$("add").onclick = () => {
+  procs.push({pid: $("n").value, arrival: $("a").value, burst: $("b").value, priority: $("p").value});
+  mission = null; renderQueue(); $("n").value = ""; $("b").value = "";
+};
+$("clear").onclick = () => { procs = []; mission = null; renderQueue(); };
+$("load").onclick = () => { const k = $("preset").value; procs = meta.presets[k].procs.map(p => ({...p})); mission = meta.presets[k].mission ? k : null; renderQueue(); };
+
+fetch("/api/meta").then(r => r.json()).then(m => {
+  meta = m;
+  Object.entries(m.presets).forEach(([k, v]) => $("preset").add(new Option(v.title, k)));
+  m.algorithms.forEach(a => $("algo").add(new Option(a, a)));
+});
+</script>
+</body>
+</html>

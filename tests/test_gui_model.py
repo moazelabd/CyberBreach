@@ -34,3 +34,41 @@ def test_run_returns_metrics_and_requires_tasks():
     t.load_preset("preemption")
     gantt, rows, avg = t.run("SRTF")
     assert gantt and set(avg) == {"TAT", "WT", "RT"} and len(rows) == len(t.procs)
+
+
+def test_extended_options_flow_through():
+    t = TaskTable()
+    t.load_preset("preemption")
+    g_rr, _, _ = t.run("RR", quantum=1)
+    assert len(g_rr) > len(t.run("FCFS")[0])
+    assert "CS" in [x[0] for x in t.run("SRTF", cs_cost=1)[0]]
+
+
+def test_score_with_mission_and_srank():
+    t = TaskTable()
+    t.load_preset("dual_hazard")
+    g, _, avg = t.run("SRTF")
+    s = t.score(g, avg)
+    assert s["mission"]["ice"] == ["Anti_Trace.py"] and not s["mission"]["passed"]
+    assert s["rank"]["rank"] == "S"  # SRTF is the minimum-waiting-time core algorithm
+    g, _, avg = t.run("MLFQ")
+    assert t.score(g, avg)["mission"]["passed"]
+
+
+def test_custom_scripts_have_no_mission_but_still_rank():
+    t = TaskTable()
+    t.add("A", "0", "5")
+    t.add("B", "1", "1")
+    g, _, avg = t.run("FCFS")
+    s = t.score(g, avg)
+    assert s["mission"] is None and s["rank"]["rank"] in "SABC"
+
+
+def test_advice_and_autopsy_through_model():
+    t = TaskTable()
+    with pytest.raises(ValueError):
+        t.advice()
+    t.load_preset("convoy")
+    assert t.advice()["recommended"] == "SRTF"
+    g, _, _ = t.run("FCFS")
+    assert t.autopsy(g, "Ping.sh")["wait"] == 9

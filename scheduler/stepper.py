@@ -5,6 +5,9 @@ PREEMPTED = started earlier, has work left, but is not on the CPU now.
 """
 
 
+from .algorithms import SPECIAL
+
+
 def timeline(gantt):
     """Expand (pid, start, end) segments into one pid per cycle."""
     cycles = []
@@ -41,12 +44,17 @@ class Stepper:
     def events_at(self, c):
         """Log lines for cycle c: what ran, and who got preempted (with the exact cycle)."""
         pid = self.cycles[c]
-        lines = [f"cycle {c}: {'CPU idle' if pid == 'IDLE' else pid + ' running'}"]
+        label = {"IDLE": "CPU idle", "CS": "context switch (overhead)"}.get(pid, f"{pid} running")
+        lines = [f"cycle {c}: {label}"]
         if c > 0:
             prev = self.cycles[c - 1]
-            if prev != pid and prev != "IDLE" and self._remaining(prev, c) > 0:
-                lines.append(f"cycle {c}: {prev} PREEMPTED by {pid}" if pid != "IDLE"
-                             else f"cycle {c}: {prev} suspended (CPU idle)")
+            if prev not in SPECIAL and prev != pid and self._remaining(prev, c) > 0:
+                if pid == "IDLE":
+                    lines.append(f"cycle {c}: {prev} suspended (CPU idle)")
+                elif pid == "CS":
+                    lines.append(f"cycle {c}: {prev} PREEMPTED (saving context)")
+                else:
+                    lines.append(f"cycle {c}: {prev} PREEMPTED by {pid}")
         return lines
 
     def _remaining(self, pid, t):

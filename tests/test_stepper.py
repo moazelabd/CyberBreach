@@ -53,3 +53,14 @@ def test_reset_and_idle():
     assert s.step() == ["cycle 0: CPU idle"]
     s.reset()
     assert s.t == 0
+
+
+def test_context_switch_blocks_are_stepped_and_logged():
+    P = [Process("A", 0, 5), Process("B", 1, 1)]
+    s = Stepper(P, srtf(P, cs_cost=1))
+    log = []
+    while not s.finished:
+        log += s.step()
+    assert "cycle 1: context switch (overhead)" in log
+    assert "cycle 1: A PREEMPTED (saving context)" in log
+    assert not any("PREEMPTED by CS" in l for l in log)

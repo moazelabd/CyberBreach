@@ -18,3 +18,20 @@ PRESETS = {
          Process("Anti_Trace_3.py", 4, 3, 2)],
     ),
 }
+
+# A mission = a preset task set plus its hazard limits.
+#   wt_limit  - average waiting time at which the Firewall Trace Meter hits 100%
+#   ice_limit - max cycles a Priority-1 script may wait before ICE locks the mainframe down
+DUAL = [Process("Bulk_Download.exe", 0, 4, 4), Process("Quick_Ping.sh", 1, 1, 5),
+        Process("Port_Scan.py", 2, 2, 4), Process("Anti_Trace.py", 3, 4, 1),
+        Process("Wipe_Logs.sh", 4, 1, 5), Process("Key_Siphon.bin", 4, 2, 3),
+        Process("Log_Scrub.py", 5, 1, 5)]
+
+PRESETS["dual_hazard"] = ("Dual hazard: trace meter AND ICE (no single core algorithm survives)", DUAL)
+
+MISSIONS = {
+    "convoy": {"wt_limit": 6.0, "ice_limit": 99},
+    "preemption": {"wt_limit": 5.0, "ice_limit": 99},
+    "starvation": {"wt_limit": 5.0, "ice_limit": 5},
+    "dual_hazard": {"wt_limit": 5.0, "ice_limit": 2},
+}
