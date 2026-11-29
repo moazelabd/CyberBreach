@@ -3,16 +3,16 @@ from .engine import run_algorithm
 from .metrics import compute_metrics, averages
 
 
-def compare_all(procs, algorithms=None, extended=False, quantum=2):
+def compare_all(procs, algorithms=None, extended=False):
     """Run every algorithm on the same task set.
 
     Returns {name: {"gantt", "rows", "avg"}} where avg has TAT, WT, RT.
-    extended=True adds the Extended Protocols overlay (RR, PrePriority, HRRN, MLFQ).
+    extended=True adds the Extended Protocols overlay (MLFQ).
     """
     names = list(algorithms) if algorithms else list(ALGORITHMS) + (list(EXTENDED) if extended else [])
     out = {}
     for name in names:
-        gantt = run_algorithm(name, procs, quantum=quantum)
+        gantt = run_algorithm(name, procs)
         rows = compute_metrics(procs, gantt)
         out[name] = {"gantt": gantt, "rows": rows, "avg": averages(rows)}
     return out

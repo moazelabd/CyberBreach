@@ -37,7 +37,6 @@ def test_run_validation_errors(client):
     assert r.status_code == 400 and "burst" in r.get_json()["error"]
     assert client.post("/api/run", json={"procs": [], "algorithm": "FCFS"}).status_code == 400
     assert client.post("/api/run", json={"procs": PROCS, "algorithm": "NOPE"}).status_code == 400
-    assert client.post("/api/run", json={"procs": PROCS, "algorithm": "RR", "quantum": "x"}).status_code == 400
     dup = PROCS + [PROCS[0]]
     assert client.post("/api/run", json={"procs": dup, "algorithm": "FCFS"}).status_code == 400
     assert client.post("/api/run", data="not json", content_type="text/plain").status_code == 400
@@ -45,12 +44,4 @@ def test_run_validation_errors(client):
 
 def test_compare_with_extended(client):
     r = client.post("/api/compare", json={"procs": PROCS, "extended": True}).get_json()
-    assert set(r["results"]) >= {"FCFS", "RR", "MLFQ", "HRRN"} and r["best"]
-
-
-def test_puzzle_endpoint(client):
-    ok = client.post("/api/puzzle", json={"level": 1, "decoys": [
-        {"arrival": 2, "burst": 2}, {"arrival": 3, "burst": 2}]}).get_json()
-    assert ok["success"] is True
-    assert client.post("/api/puzzle", json={"level": 9}).status_code == 400
-    assert client.post("/api/puzzle", json={"level": 1, "decoys": [{"arrival": "x", "burst": 1}]}).status_code == 400
+    assert set(r["results"]) >= {"FCFS", "MLFQ"} and r["best"]

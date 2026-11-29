@@ -81,10 +81,6 @@ class App(tk.Tk):
         self.algo_var = tk.StringVar(value="FCFS")
         ttk.Combobox(g, textvariable=self.algo_var, state="readonly",
                      values=ALL_NAMES, width=12).pack(side="left", padx=4)
-        ttk.Label(g, text="RR quantum q:").pack(side="left", padx=(8, 0))
-        self.quantum = ttk.Entry(g, width=4)
-        self.quantum.insert(0, "2")
-        self.quantum.pack(side="left", padx=4)
         self.aging_var = tk.BooleanVar(value=False)
         ttk.Checkbutton(g, text="Priority aging", variable=self.aging_var).pack(side="left", padx=6)
         self.realistic_var = tk.BooleanVar(value=False)
@@ -224,33 +220,17 @@ class App(tk.Tk):
         if not self.table.procs:
             messagebox.showerror("Cannot compare", "Add at least one script first")
             return
-        q = self._quantum()
-        if q is None:
-            return
-        results = compare_all(self.table.procs, extended=True, quantum=q)
+        results = compare_all(self.table.procs, extended=True)
         best = best_algorithms(results)
         lines = [f"{n:<12} Avg TAT {r['avg']['TAT']:6.2f}   Avg WT {r['avg']['WT']:6.2f}   "
                  f"Avg RT {r['avg']['RT']:6.2f}" + ("   <- best WT" if n in best else "")
                  for n, r in results.items()]
-        messagebox.showinfo("Algorithm comparison (core + extended protocols)", "\n".join(lines))
-
-    def _quantum(self):
-        try:
-            q = int(self.quantum.get())
-            if q < 1:
-                raise ValueError
-            return q
-        except ValueError:
-            messagebox.showerror("Invalid input", "Time quantum must be a whole number >= 1")
-            return None
+        messagebox.showinfo("Algorithm comparison (core + MLFQ)", "\n".join(lines))
 
     def on_run(self):
-        q = self._quantum()
-        if q is None:
-            return
         try:
             self.gantt, rows, avg = self.table.run(
-                self.algo_var.get(), quantum=q, aging=self.aging_var.get(),
+                self.algo_var.get(), aging=self.aging_var.get(),
                 cs_cost=1 if self.realistic_var.get() else 0)
         except ValueError as e:
             messagebox.showerror("Cannot run", str(e))

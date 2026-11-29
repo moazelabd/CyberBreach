@@ -37,7 +37,6 @@
 
 <fieldset><legend> Run </legend>
   Algorithm <select id="algo"></select>
-  q <input id="q" value="2" size="3">
   <label><input type="checkbox" id="aging"> Priority aging</label>
   <label><input type="checkbox" id="real"> Realistic Kernel Mode</label>
   <button id="run">RUN</button> <button id="cmp">Compare all</button>
@@ -130,11 +129,11 @@ function show(d) {
   text($("ice"), m ? (m.ice.length ? "ICE LOCKDOWN: " + m.ice.join(", ") : "ICE: clear") + (m.passed ? "  -> BREACH SUCCESSFUL" : "  -> MISSION FAILED") : "ICE: -");
 }
 
-function payload() { return {procs, algorithm: $("algo").value, quantum: $("q").value, aging: $("aging").checked, realistic: $("real").checked, mission}; }
+function payload() { return {procs, algorithm: $("algo").value, aging: $("aging").checked, realistic: $("real").checked, mission}; }
 
 $("run").onclick = async () => { const d = await post("/api/run", payload()); if (d) show(d); };
 $("cmp").onclick = async () => {
-  const d = await post("/api/compare", {procs, extended: true, quantum: $("q").value}); if (!d) return;
+  const d = await post("/api/compare", {procs, extended: true}); if (!d) return;
   const t = $("compare"); t.replaceChildren();
   const h = t.insertRow(); ["Algorithm", "Avg TAT", "Avg WT", "Avg RT", ""].forEach(v => { const c = document.createElement("th"); c.textContent = v; h.appendChild(c); });
   for (const [n, r] of Object.entries(d.results)) { const tr = t.insertRow(); [n, r.avg.TAT.toFixed(2), r.avg.WT.toFixed(2), r.avg.RT.toFixed(2), d.best.includes(n) ? "<- best WT" : ""].forEach(v => td(tr, v)); }

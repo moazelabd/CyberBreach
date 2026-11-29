@@ -76,5 +76,5 @@ def test_autopsy_when_already_best():
 
 
 def test_extended_overlay_in_comparison():
-    r = compare_all(PRESETS["convoy"][1], extended=True, quantum=2)
-    assert set(r) == {"FCFS", "SJF", "SRTF", "Priority", "RR", "PrePriority", "HRRN", "MLFQ"}
+    r = compare_all(PRESETS["convoy"][1], extended=True)
+    assert set(r) == {"FCFS", "SJF", "SRTF", "Priority", "MLFQ"}

@@ -7,7 +7,6 @@ from scheduler.compare import compare_all, best_algorithms
 from scheduler.game import evaluate, grade, advise, autopsy
 from scheduler.presets import PRESETS, MISSIONS
 from scheduler.input import parse_process
-from scheduler.puzzle import LEVELS, attempt
 import os
 
 app = Flask(__name__, static_folder=os.path.join(os.path.dirname(__file__), "static"))
@@ -52,8 +51,6 @@ def meta():
         "algorithms": ALL_NAMES,
         "presets": {k: {"title": v[0], "mission": MISSIONS.get(k),
                         "procs": [vars(p) for p in v[1]]} for k, v in PRESETS.items()},
-        "puzzles": {k: {kk: vv for kk, vv in v.items() if kk != "procs"} |
-                    {"procs": [vars(p) for p in v["procs"]]} for k, v in LEVELS.items()},
     })
 
 
@@ -63,8 +60,7 @@ def run():
     try:
         procs = _procs(data)
         name = data.get("algorithm", "FCFS")
-        gantt = run_algorithm(name, procs, quantum=_int(data, "quantum", 2, 1),
-                              aging=bool(data.get("aging")),
+        gantt = run_algorithm(name, procs, aging=bool(data.get("aging")),
                               cs_cost=1 if data.get("realistic") else 0)
     except ValueError as e:
         return _error(e)
@@ -83,25 +79,11 @@ def compare():
     data = request.get_json(silent=True) or {}
     try:
         procs = _procs(data)
-        results = compare_all(procs, extended=bool(data.get("extended")),
-                              quantum=_int(data, "quantum", 2, 1))
+        results = compare_all(procs, extended=bool(data.get("extended")))
     except ValueError as e:
         return _error(e)
     return jsonify({"results": {n: {"avg": r["avg"], "gantt": r["gantt"]} for n, r in results.items()},
                     "best": best_algorithms(results)})
-
-
-@app.post("/api/puzzle")
-def puzzle():
-    data = request.get_json(silent=True) or {}
-    try:
-        level = int(data.get("level", 1))
-        if level not in LEVELS:
-            raise ValueError("Unknown level")
-        decoys = [(int(d["arrival"]), int(d["burst"])) for d in data.get("decoys", [])]
-    except (TypeError, ValueError, KeyError) as e:
-        return _error(e if isinstance(e, ValueError) else "decoys need whole-number arrival and burst")
-    return jsonify(attempt(level, decoys))
 
 
 if __name__ == "__main__":

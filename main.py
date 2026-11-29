@@ -57,7 +57,7 @@ if __name__ == "__main__":
         show(name, procs, run_algorithm(name, procs))
 
     results = compare_all(procs, extended=True)
-    print("\n=== Comparison (core + extended protocols) ===")
+    print("\n=== Comparison (core + MLFQ) ===")
     print(comparison_table(results))
     print("Best (min avg waiting time):", ", ".join(best_algorithms(results)))
 

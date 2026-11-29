@@ -5,7 +5,6 @@ Special pids: "IDLE" (nothing ready) and "CS" (context-switch overhead).
 Ties are broken deterministically by arrival time, then input order (FCFS).
 """
 from collections import deque
-from fractions import Fraction
 
 SPECIAL = ("IDLE", "CS")
 
@@ -99,51 +98,7 @@ def srtf(procs, cs_cost=0):
 ALGORITHMS = {"FCFS": fcfs, "SJF": sjf, "SRTF": srtf, "Priority": priority}
 
 
-# --- extended kernel protocols ------------------------------------------------
-
-def round_robin(procs, q=2):
-    """Time-sliced: each ready script gets q cycles, then goes to the back of the queue.
-    Scripts arriving during a slice are queued before the preempted one."""
-    if q < 1:
-        raise ValueError("time quantum must be >= 1")
-    order = _order(procs)
-    todo = sorted(procs, key=lambda p: (p.arrival, order[p.pid]))
-    rem = {p.pid: p.burst for p in procs}
-    queue, gantt, t, i = deque(), [], 0, 0
-
-    def admit(upto):
-        nonlocal i
-        while i < len(todo) and todo[i].arrival <= upto:
-            queue.append(todo[i])
-            i += 1
-
-    admit(0)
-    while queue or i < len(todo):
-        if not queue:
-            _gantt_add(gantt, "IDLE", t, todo[i].arrival)
-            t = todo[i].arrival
-            admit(t)
-            continue
-        p = queue.popleft()
-        run = min(q, rem[p.pid])
-        _gantt_add(gantt, p.pid, t, t + run)
-        t += run
-        rem[p.pid] -= run
-        admit(t)
-        if rem[p.pid] > 0:
-            queue.append(p)
-    return gantt
-
-
-def preemptive_priority(procs, cs_cost=0):
-    """Zero-Day Interrupt Mode: a strictly more urgent arrival preempts the running script."""
-    return _preemptive(procs, lambda p, rem: (p.priority,), cs_cost, keep_running=True)
-
-
-def hrrn(procs):
-    """Highest Response Ratio Next: (wait + burst) / burst, computed exactly with fractions."""
-    return _non_preemptive(procs, lambda p, t: (-Fraction((t - p.arrival) + p.burst, p.burst),))
-
+# --- extended kernel protocol (needed by the Dual Hazard mission) -------------
 
 def mlfq(procs, quanta=(2, 4)):
     """Multilevel feedback queue: tier 1 RR q=2 -> tier 2 RR q=4 -> tier 3 FCFS.
@@ -193,4 +148,4 @@ def mlfq(procs, quanta=(2, 4)):
     return gantt
 
 
-EXTENDED = {"RR": round_robin, "PrePriority": preemptive_priority, "HRRN": hrrn, "MLFQ": mlfq}
+EXTENDED = {"MLFQ": mlfq}

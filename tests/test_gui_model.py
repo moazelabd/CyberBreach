@@ -39,8 +39,6 @@ def test_run_returns_metrics_and_requires_tasks():
 def test_extended_options_flow_through():
     t = TaskTable()
     t.load_preset("preemption")
-    g_rr, _, _ = t.run("RR", quantum=1)
-    assert len(g_rr) > len(t.run("FCFS")[0])
     assert "CS" in [x[0] for x in t.run("SRTF", cs_cost=1)[0]]
 
 

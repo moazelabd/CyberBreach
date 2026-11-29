@@ -34,9 +34,9 @@ class TaskTable:
         self.procs = list(PRESETS[key][1])
         self.mission = key if key in MISSIONS else None
 
-    def run(self, algorithm, quantum=2, aging=False, cs_cost=0):
+    def run(self, algorithm, aging=False, cs_cost=0):
         """Run one algorithm. Returns (gantt, rows, avg)."""
-        gantt = run_algorithm(algorithm, self.procs, quantum=quantum, aging=aging, cs_cost=cs_cost)
+        gantt = run_algorithm(algorithm, self.procs, aging=aging, cs_cost=cs_cost)
         rows = compute_metrics(self.procs, gantt)
         return gantt, rows, averages(rows)
 

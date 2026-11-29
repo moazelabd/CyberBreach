@@ -13,7 +13,6 @@ Implemented in **Python** (instead of x86 Assembly as in the original proposal).
 pip install -r requirements.txt
 python gui_main.py      # desktop GUI (Tkinter, comes with Python on Windows)
 python main.py          # terminal version
-python live_main.py     # Mid-Breach Hot-Swap mission in the terminal
 python run_web.py       # companion website at http://127.0.0.1:5000
 python -m pytest        # tests
 ```
@@ -24,8 +23,7 @@ python -m pytest        # tests
 optional **Dynamic Priority Aging** / Anti-Starvation Protocol). Ties are broken by FCFS
 (arrival, then input order).
 
-**Extended kernel protocols:** Round Robin (configurable quantum q), Preemptive Priority
-("Zero-Day Interrupt"), HRRN (exact fractions), MLFQ (RR q=2 -> RR q=4 -> FCFS, with demotion).
+**Extra protocol:** MLFQ (RR q=2 -> RR q=4 -> FCFS, with demotion), needed by the Dual Hazard mission.
 
 **Metrics:** per-script CT, TAT, WT, RT plus averages. Input validation rejects negatives,
 zero burst, empty fields, non-numbers and duplicate names.
@@ -42,10 +40,6 @@ zero burst, empty fields, non-numbers and duplicate names.
 - **Realistic Kernel Mode**: +1 cycle context-switch block on every preemption.
 - **Single-cycle stepper** (Pause / Step +1 / Play) with a live PCB table
   (READY / RUNNING / PREEMPTED / DONE, remaining burst) and an event log with exact preemption cycles.
-- **Mid-Breach Hot-Swap** (`scheduler/live.py`): threats are injected mid-run and you swap policy
-  on the fly.
-- **Reverse-Hack puzzles** (`scheduler/puzzle.py`): the algorithm is locked; inject decoy
-  scripts to delay the hostile purge.
 
 **Frontends:** Tkinter desktop GUI, terminal, and a Flask website that runs the same Python
 engine (no duplicated logic).
@@ -56,15 +50,13 @@ Not implemented: audio feedback, the x86 Assembly core, WebAssembly, leaderboard
 
 ```
 scheduler/process.py      Process + validation
-scheduler/algorithms.py   FCFS / SJF / SRTF / Priority(+aging) + RR / PrePriority / HRRN / MLFQ
+scheduler/algorithms.py   FCFS / SJF / SRTF / Priority(+aging) + MLFQ
 scheduler/engine.py       run_algorithm(): one entry point for CLI, GUI and web
 scheduler/metrics.py      CT, TAT, WT, RT + averages
 scheduler/compare.py      run everything on the same tasks + comparison table
 scheduler/game.py         trace meter, ICE, S-Rank, advisor, autopsy
 scheduler/presets.py      scenarios and mission limits
 scheduler/stepper.py      single-cycle stepper and PCB states
-scheduler/live.py         hot-swap mode
-scheduler/puzzle.py       reverse-hack levels
 scheduler/input.py        input parsing + validation, CLI input loop
 scheduler/gantt.py        Gantt PNG (matplotlib)
 gui/                      Tkinter app, model (no tkinter), Gantt layout math
