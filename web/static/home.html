@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>CyberBreach</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  :root { --bg:#0b0f14; --fg:#39ff88; --pink:#ff5c93; --panel:#111a24; --dim:#7f93a6; }
+  * { box-sizing:border-box; }
+  body { margin:0; min-height:100vh; background:var(--bg); color:#e6edf3; font-family:Consolas,monospace;
+         display:flex; flex-direction:column; align-items:center; justify-content:center; padding:24px; }
+  h1 { color:var(--fg); font-size:44px; margin:0 0 6px; letter-spacing:3px; }
+  .sub { color:var(--dim); margin:0 0 40px; font-size:18px; }
+  .cards { display:flex; gap:28px; flex-wrap:wrap; justify-content:center; }
+  a.card { width:340px; background:var(--panel); border:2px solid #25364a; border-radius:14px; padding:28px;
+           color:inherit; text-decoration:none; transition:.15s; }
+  a.card:hover { border-color:var(--fg); box-shadow:0 0 18px rgba(57,255,136,.35); transform:translateY(-3px); }
+  a.card.game:hover { border-color:var(--pink); box-shadow:0 0 18px rgba(255,92,147,.35); }
+  h2 { margin:0 0 10px; font-size:26px; color:var(--fg); }
+  .game h2 { color:var(--pink); }
+  p { margin:0; line-height:1.5; color:#b6c3d1; }
+  .go { display:block; margin-top:18px; font-weight:bold; color:#e6edf3; }
+</style></head><body>
+<h1>CYBERBREACH</h1>
+<p class="sub">Mainframe Execution Scheduler</p>
+<div class="cards">
+  <a class="card" href="/simulator">
+    <h2>SIMULATOR</h2>
+    <p>Enter your own scripts (arrival, burst, priority), pick an algorithm, and study the Gantt chart, metrics and comparison. Includes missions, Advisor and Autopsy.</p>
+    <span class="go">OPEN SIMULATOR ▶</span>
+  </a>
+  <a class="card game" href="/game">
+    <h2>ARCADE GAME</h2>
+    <p>Shoot falling random scripts, then choose the best scheduling algorithm before the timer runs out. Survive the waves without getting traced.</p>
+    <span class="go">PLAY ▶</span>
+  </a>
+</div>
+</body></html>

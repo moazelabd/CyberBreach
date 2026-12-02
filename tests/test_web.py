@@ -12,6 +12,7 @@ def client():
 
 def test_index_and_meta(client):
     assert client.get("/").status_code == 200
+    assert client.get("/simulator").status_code == 200
     m = client.get("/api/meta").get_json()
     assert "SRTF" in m["algorithms"] and "dual_hazard" in m["presets"]
     assert m["presets"]["dual_hazard"]["mission"]["ice_limit"] == 2

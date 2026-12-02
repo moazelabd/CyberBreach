@@ -13,7 +13,7 @@ Implemented in **Python** (instead of x86 Assembly as in the original proposal).
 pip install -r requirements.txt
 python gui_main.py      # desktop GUI (Tkinter, comes with Python on Windows)
 python main.py          # terminal version
-python run_web.py       # website at http://127.0.0.1:5000  (arcade game: /game)
+python run_web.py       # website at http://127.0.0.1:5000  (menu at /, simulator at /simulator, arcade game at /game)
 python -m pytest        # tests
 ```
 

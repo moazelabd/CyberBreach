@@ -42,6 +42,11 @@ def _error(e):
 
 
 @app.get("/")
+def home():
+    return send_from_directory(app.static_folder, "home.html")
+
+
+@app.get("/simulator")
 def index():
     return send_from_directory(app.static_folder, "index.html")
 
