@@ -80,7 +80,7 @@ async function api(url, body) {
 function spawn() {
   const seed = Math.random().toString(36).slice(2);
   const e = {x: 60 + Math.random() * (W - 120), y: -40, w: 96, h: 44,
-             vy: 28 + S.wave * 7, id: Math.floor(Math.random() * 900 + 100), data: null};
+             vy: 55 + S.wave * 10, id: Math.floor(Math.random() * 900 + 100), data: null};
   e.data = api(`/api/round?wave=${S.wave}&seed=${seed}`).then(d => (e.n = d.procs.length, d));
   S.enemies.push(e);
 }
@@ -97,7 +97,7 @@ function update(dt) {
   if (mouseX !== null) S.x += (mouseX - S.x) * Math.min(1, dt * 14);
   S.x = Math.max(30, Math.min(W - 30, S.x));
   S.spawn -= dt;
-  if (S.spawn <= 0) { spawn(); S.spawn = Math.max(1.6, 4.2 - S.wave * 0.28); }
+  if (S.spawn <= 0) { spawn(); S.spawn = Math.max(1.3, 2.8 - S.wave * 0.2); }
   S.bullets.forEach(b => b.y -= 640 * dt);
   S.bullets = S.bullets.filter(b => b.y > -10);
   for (const e of S.enemies) e.y += e.vy * dt;
@@ -132,7 +132,7 @@ async function openDecision(e) {
     d.procs.map(p => `<tr><td>${p.pid}</td><td>${p.arrival}</td><td>${p.burst}</td><td class="${p.priority===1?'p1':''}">${p.priority}</td></tr>`).join("");
   $("opts").innerHTML = d.options.map((o, i) => `<button data-o="${o}">${i+1}. ${o}</button>`).join("");
   document.querySelectorAll("#opts button").forEach(b => b.onclick = () => pick(b.dataset.o));
-  timerMax = timerLeft = Math.max(5, 16 - S.wave * 1.2);
+  timerMax = timerLeft = Math.max(12, 30 - S.wave * 1.5);
 }
 
 async function pick(choice) {

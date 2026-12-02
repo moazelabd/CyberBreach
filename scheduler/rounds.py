@@ -16,17 +16,33 @@ def options_for(wave):
     return list(ALGORITHMS) + (list(EXTENDED) if wave >= 4 else [])
 
 
-def make_round(wave=1, seed=None):
-    """A random bundle of scripts. Later waves are bigger and more spread out."""
-    rng = random.Random(seed)
-    n = min(3 + wave // 2, 6)
-    spread = min(4 + wave, 9)
-    procs = []
-    for i in range(n):
-        procs.append(Process(f"S{i + 1}", rng.randint(0, spread // 2 + 1),
-                             rng.randint(1, spread), rng.randint(1, 5)))
+def _random_bundle(rng, wave):
+    n = min(4 + wave // 2, 7)
+    spread = min(5 + wave, 9)
+    procs = [Process(f"S{i + 1}", rng.randint(0, spread // 2 + 1), rng.randint(1, spread),
+                     rng.randint(1, 5)) for i in range(n)]
     if rng.random() < 0.5:                      # often at least one critical script
         procs[rng.randrange(n)].priority = 1
+    return procs
+
+
+def _spread_ok(procs, wave):
+    """One clear best, and the other options clearly worse in different amounts."""
+    wts = sorted(averages(compute_metrics(procs, run_algorithm(n, procs)))["WT"]
+                 for n in options_for(wave))
+    distinct = len({round(w, 1) for w in wts})
+    return wts[1] - wts[0] >= 0.5 and wts[-1] - wts[0] >= 1.5 and distinct >= min(4, len(wts))
+
+
+def make_round(wave=1, seed=None):
+    """A random bundle of scripts with ONE clearly best algorithm and clearly different others.
+    Later waves are bigger and more spread out."""
+    rng = random.Random(seed)
+    procs = _random_bundle(rng, wave)
+    for _ in range(300):
+        if _spread_ok(procs, wave):
+            break
+        procs = _random_bundle(rng, wave)
     return procs
 
 
