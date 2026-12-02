@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>CyberBreach Arcade</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  :root { --bg:#0b0f14; --fg:#39ff88; --pink:#ff5c93; --panel:#111a24; --dim:#7f93a6; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:#e6edf3; font-family:Consolas,monospace; display:flex; justify-content:center; padding:12px; }
+  #wrap { position:relative; width:800px; }
+  canvas { display:block; background:#0b0f14; border:2px solid #1b2530; border-radius:8px; width:800px; height:640px; cursor:crosshair; }
+  #ov { position:absolute; inset:0; background:rgba(5,8,12,.93); border-radius:8px; padding:20px 24px; overflow:auto; }
+  #ov[hidden], .hide { display:none; }
+  h2 { color:var(--fg); margin:0 0 4px; font-size:22px; }
+  .sub { color:var(--dim); margin:0 0 12px; }
+  table { border-collapse:collapse; width:100%; margin-bottom:12px; }
+  th, td { border:1px solid #25364a; padding:5px 10px; text-align:center; }
+  th { color:var(--fg); background:var(--panel); }
+  .p1 { color:var(--pink); font-weight:bold; }
+  #timer { height:10px; background:#1b2530; border-radius:5px; overflow:hidden; margin-bottom:14px; }
+  #timer div { height:100%; background:var(--fg); width:100%; }
+  .opts { display:flex; gap:10px; flex-wrap:wrap; }
+  button { background:#16212d; color:#e6edf3; border:2px solid #25364a; border-radius:8px; padding:10px 18px; font:inherit; font-size:16px; cursor:pointer; }
+  button:hover { border-color:var(--fg); }
+  button.rec { border-color:var(--fg); box-shadow:0 0 12px var(--fg); }
+  button.good { border-color:var(--fg); } button.badc { border-color:var(--pink); }
+  #gantt { display:flex; margin:6px 0 12px; height:34px; }
+  #gantt span { display:flex; align-items:center; justify-content:center; border:1px solid #0b0f14; background:#1d3b2e; font-size:13px; min-width:18px; }
+  #gantt span.IDLE { background:#222; color:var(--dim); } #gantt span.CS { background:#3b1d2a; }
+  .verdict { font-size:26px; font-weight:bold; margin:4px 0; }
+  .ok { color:var(--fg); } .bad { color:var(--pink); }
+  kbd { background:#16212d; border:1px solid #25364a; border-radius:4px; padding:1px 6px; }
+</style></head><body>
+<div id="wrap">
+  <canvas id="c" width="800" height="640"></canvas>
+  <div id="ov">
+    <div id="menu">
+      <h2>CYBERBREACH // ARCADE</h2>
+      <p class="sub">Defend the mainframe. Scripts fall from above. Shoot one, then pick the scheduling algorithm that gives the lowest average waiting time. Be fast: the clock is ticking.</p>
+      <p>Move: <kbd>←</kbd> <kbd>→</kbd> or mouse &nbsp; Fire: <kbd>Space</kbd> or click &nbsp; Pick: click or <kbd>1</kbd>-<kbd>5</kbd></p>
+      <p>Trace rises on wrong picks and on scripts that reach the bottom. Three ICE strikes or 100% Trace and you lose. You get 3 hints.</p>
+      <button id="start">START</button>
+    </div>
+    <div id="decide" class="hide">
+      <h2 id="dtitle">INCOMING SCRIPTS</h2>
+      <p class="sub">Which algorithm gives the lowest average waiting time? Priority 1 = critical (ICE danger).</p>
+      <table id="dtable"></table>
+      <div id="timer"><div></div></div>
+      <div class="opts" id="opts"></div>
+      <p style="margin-top:14px"><button id="hintbtn">HINT (<span id="hints">3</span>)</button> <span id="hintmsg" class="sub"></span></p>
+    </div>
+    <div id="result" class="hide">
+      <div class="verdict" id="rverdict"></div>
+      <p id="rline"></p>
+      <p class="sub">Your pick</p><div id="gantt"></div>
+      <p class="sub">Best: <span id="rbest"></span></p><div id="bgantt" style="display:flex;height:34px;margin-bottom:12px"></div>
+      <p id="rice" class="bad"></p>
+      <button id="cont">CONTINUE ▶</button>
+    </div>
+    <div id="over" class="hide">
+      <h2 style="color:var(--pink)">TRACE COMPLETE // YOU'RE CAUGHT</h2>
+      <p id="oline"></p>
+      <button id="again">PLAY AGAIN</button>
+    </div>
+  </div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const cv = $("c"), ctx = cv.getContext("2d"), W = 800, H = 640, FLOOR = 560;
+let S, keys = {}, last = 0, mouseX = null, cur = null, timerLeft = 0, timerMax = 1, mode = "menu";
+
+function reset() {
+  S = {x: W/2, bullets: [], enemies: [], trace: 0, strikes: 0, score: 0, wave: 1, kills: 0,
+       hints: 3, spawn: 0, fireCd: 0, flash: 0, t: 0};
+}
+reset();
+
+async function api(url, body) {
+  const r = await fetch(url, body ? {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)} : {});
+  const d = await r.json(); if (!r.ok) throw new Error(d.error || "error"); return d;
+}
+function spawn() {
+  const seed = Math.random().toString(36).slice(2);
+  const e = {x: 60 + Math.random() * (W - 120), y: -40, w: 96, h: 44,
+             vy: 28 + S.wave * 7, id: Math.floor(Math.random() * 900 + 100), data: null};
+  e.data = api(`/api/round?wave=${S.wave}&seed=${seed}`).then(d => (e.n = d.procs.length, d));
+  S.enemies.push(e);
+}
+function fire() {
+  if (mode !== "play" || S.fireCd > 0) return;
+  S.bullets.push({x: S.x, y: FLOOR + 10}); S.fireCd = 0.25;
+}
+
+function update(dt) {
+  S.t += dt; S.fireCd -= dt; S.flash = Math.max(0, S.flash - dt);
+  const sp = 420;
+  if (keys.ArrowLeft || keys.a) S.x -= sp * dt;
+  if (keys.ArrowRight || keys.d) S.x += sp * dt;
+  if (mouseX !== null) S.x += (mouseX - S.x) * Math.min(1, dt * 14);
+  S.x = Math.max(30, Math.min(W - 30, S.x));
+  S.spawn -= dt;
+  if (S.spawn <= 0) { spawn(); S.spawn = Math.max(1.6, 4.2 - S.wave * 0.28); }
+  S.bullets.forEach(b => b.y -= 640 * dt);
+  S.bullets = S.bullets.filter(b => b.y > -10);
+  for (const e of S.enemies) e.y += e.vy * dt;
+  for (const b of S.bullets) for (const e of S.enemies) {
+    if (!e.hit && b.x > e.x - e.w/2 && b.x < e.x + e.w/2 && b.y < e.y + e.h && b.y > e.y) {
+      b.y = -99; e.hit = true; openDecision(e); return;
+    }
+  }
+  for (const e of S.enemies) if (e.y > FLOOR - 10 && !e.hit) {
+    e.dead = true; S.trace = Math.min(100, S.trace + 12); S.flash = 0.4;
+  }
+  S.enemies = S.enemies.filter(e => !e.dead && !e.done);
+  checkOver();
+}
+
+function checkOver() {
+  if (S.trace >= 100 || S.strikes >= 3) {
+    mode = "over"; show("over");
+    $("oline").textContent = `Score ${S.score}  |  Wave ${S.wave}  |  ` +
+      (S.strikes >= 3 ? "ICE lockdown: 3 strikes." : "Trace reached 100%.");
+  }
+}
+
+function show(id) { for (const k of ["menu","decide","result","over"]) $(k).classList.toggle("hide", k !== id); $("ov").hidden = false; }
+
+async function openDecision(e) {
+  mode = "decide"; cur = {e, picked: false};
+  const d = await e.data; cur.d = d;
+  show("decide"); $("hintmsg").textContent = ""; $("hints").textContent = S.hints;
+  $("dtitle").textContent = `SCRIPT BUNDLE #${e.id}`;
+  $("dtable").innerHTML = "<tr><th>Script</th><th>Arrival</th><th>Burst</th><th>Priority</th></tr>" +
+    d.procs.map(p => `<tr><td>${p.pid}</td><td>${p.arrival}</td><td>${p.burst}</td><td class="${p.priority===1?'p1':''}">${p.priority}</td></tr>`).join("");
+  $("opts").innerHTML = d.options.map((o, i) => `<button data-o="${o}">${i+1}. ${o}</button>`).join("");
+  document.querySelectorAll("#opts button").forEach(b => b.onclick = () => pick(b.dataset.o));
+  timerMax = timerLeft = Math.max(5, 16 - S.wave * 1.2);
+}
+
+async function pick(choice) {
+  if (!cur || cur.picked) return; cur.picked = true;
+  const left = Math.max(0, timerLeft);
+  let j;
+  try { j = await api("/api/judge", {procs: cur.d.procs, choice, wave: S.wave}); }
+  catch (err) { cur.picked = false; return; }
+  let msg, cls;
+  if (j.verdict === "perfect") { S.trace = Math.max(0, S.trace - 8); S.score += 100 + Math.round(left * 10); msg = "PERFECT"; cls = "ok"; }
+  else if (j.verdict === "ok") { S.score += 50 + Math.round(left * 5); msg = "GOOD ENOUGH"; cls = "ok"; }
+  else { S.trace = Math.min(100, S.trace + Math.min(30, 8 + Math.round(j.delta * 8))); msg = "WRONG CALL"; cls = "bad"; }
+  if (j.ice.length) S.strikes++;
+  result(j, msg, cls);
+}
+function timeout() {
+  if (!cur || cur.picked) return; cur.picked = true;
+  S.trace = Math.min(100, S.trace + 15);
+  show("result"); $("rverdict").textContent = "TOO SLOW"; $("rverdict").className = "verdict bad";
+  $("rline").textContent = "You hesitated. The trace jumped +15%.";
+  $("gantt").innerHTML = ""; $("bgantt").innerHTML = ""; $("rbest").textContent = "-"; $("rice").textContent = "";
+}
+function bar(g, el) {
+  el.innerHTML = g.map(([p, a, b]) => `<span class="${p}" style="flex:${b - a}">${p === "IDLE" || p === "CS" ? "" : p}</span>`).join("");
+}
+function result(j, msg, cls) {
+  show("result"); $("rverdict").textContent = msg; $("rverdict").className = "verdict " + cls;
+  $("rline").textContent = `${j.choice}: average waiting ${j.avg_wt.toFixed(2)}  |  best ${j.best_wt.toFixed(2)}`;
+  bar(j.gantt, $("gantt")); bar(j.best_gantt, $("bgantt")); $("rbest").textContent = j.best.join(" / ");
+  $("rice").textContent = j.ice.length ? `ICE STRIKE! ${j.ice.join(", ")} (Priority 1) waited too long.` : "";
+}
+function cont() {
+  if (mode === "over") return;
+  if (cur) { cur.e.done = true; if (cur.picked && !$("result").classList.contains("hide")) {} }
+  S.kills++; if (S.kills % 4 === 0) S.wave++;
+  cur = null;
+  if (S.trace >= 100 || S.strikes >= 3) { checkOver(); return; }
+  mode = "play"; $("ov").hidden = true; last = performance.now();
+}
+
+$("start").onclick = () => { reset(); mode = "play"; $("ov").hidden = true; last = performance.now(); };
+$("again").onclick = () => { reset(); mode = "play"; $("ov").hidden = true; last = performance.now(); };
+$("cont").onclick = cont;
+$("hintbtn").onclick = async () => {
+  if (!cur || cur.picked || S.hints <= 0) return;
+  S.hints--; $("hints").textContent = S.hints;
+  const h = await api("/api/judge", {procs: cur.d.procs, choice: "FCFS", hint: true});
+  $("hintmsg").textContent = h.message;
+  document.querySelectorAll("#opts button").forEach(b => b.classList.toggle("rec", b.dataset.o === h.recommended));
+};
+addEventListener("keydown", e => {
+  keys[e.key] = true;
+  if (e.key === " ") { e.preventDefault(); fire(); }
+  if (mode === "decide" && cur && cur.d && /^[1-9]$/.test(e.key)) { const o = cur.d.options[+e.key - 1]; if (o) pick(o); }
+  if ((e.key === "Enter" || e.key === " ") && mode === "decide" && !$("result").classList.contains("hide")) cont();
+  else if (e.key === "Enter" && !$("result").classList.contains("hide")) cont();
+});
+addEventListener("keyup", e => keys[e.key] = false);
+cv.addEventListener("mousemove", e => { const r = cv.getBoundingClientRect(); mouseX = (e.clientX - r.left) * W / r.width; });
+cv.addEventListener("click", fire);
+
+function draw() {
+  ctx.fillStyle = "#0b0f14"; ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = "#101a24"; ctx.lineWidth = 1;
+  for (let x = 0; x < W; x += 40) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+  for (let y = (S.t * 30) % 40; y < H; y += 40) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+  ctx.strokeStyle = "#ff5c93"; ctx.setLineDash([8, 8]); ctx.beginPath(); ctx.moveTo(0, FLOOR); ctx.lineTo(W, FLOOR); ctx.stroke(); ctx.setLineDash([]);
+  for (const e of S.enemies) {
+    ctx.fillStyle = "#16212d"; ctx.strokeStyle = e.data && e.n ? "#39ff88" : "#25364a"; ctx.lineWidth = 2;
+    ctx.fillRect(e.x - e.w/2, e.y, e.w, e.h); ctx.strokeRect(e.x - e.w/2, e.y, e.w, e.h);
+    ctx.fillStyle = "#e6edf3"; ctx.font = "13px Consolas"; ctx.textAlign = "center";
+    ctx.fillText("script_" + e.id + ".exe", e.x, e.y + 19);
+    ctx.fillStyle = "#7f93a6"; ctx.fillText((e.n || "?") + " tasks", e.x, e.y + 36);
+  }
+  ctx.fillStyle = "#39ff88";
+  for (const b of S.bullets) ctx.fillRect(b.x - 2, b.y, 4, 14);
+  ctx.beginPath(); ctx.moveTo(S.x, FLOOR + 6); ctx.lineTo(S.x - 22, FLOOR + 48); ctx.lineTo(S.x + 22, FLOOR + 48); ctx.closePath(); ctx.fill();
+  // HUD
+  ctx.textAlign = "left"; ctx.font = "15px Consolas"; ctx.fillStyle = "#e6edf3";
+  ctx.fillText(`SCORE ${S.score}   WAVE ${S.wave}   HINTS ${S.hints}`, 14, 24);
+  ctx.fillStyle = "#7f93a6"; ctx.fillText("TRACE", 14, 612);
+  ctx.fillStyle = "#1b2530"; ctx.fillRect(70, 600, 300, 14);
+  ctx.fillStyle = S.trace > 70 ? "#ff5c93" : "#39ff88"; ctx.fillRect(70, 600, 3 * S.trace, 14);
+  ctx.fillStyle = "#e6edf3"; ctx.fillText(S.trace + "%", 378, 612);
+  ctx.fillStyle = "#7f93a6"; ctx.fillText("ICE", 470, 612);
+  for (let i = 0; i < 3; i++) { ctx.fillStyle = i < S.strikes ? "#ff5c93" : "#1b2530"; ctx.fillRect(510 + i * 34, 598, 26, 18); }
+  if (S.flash > 0) { ctx.fillStyle = `rgba(255,92,147,${S.flash})`; ctx.fillRect(0, 0, W, H); }
+}
+
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (mode === "play") update(dt);
+  if (mode === "decide" && cur && !cur.picked && cur.d) {
+    timerLeft -= dt; $("timer").firstElementChild.style.width = Math.max(0, 100 * timerLeft / timerMax) + "%";
+    if (timerLeft <= 0) timeout();
+  }
+  draw(); requestAnimationFrame(loop);
+}
+show("menu"); requestAnimationFrame(t => { last = t; loop(t); });
+</script></body></html>

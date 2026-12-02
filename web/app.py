@@ -7,6 +7,7 @@ from scheduler.compare import compare_all, best_algorithms
 from scheduler.game import evaluate, grade, advise, autopsy
 from scheduler.presets import PRESETS, MISSIONS
 from scheduler.input import parse_process
+from scheduler.rounds import make_round, judge, hint, options_for, ICE_LIMIT
 import os
 
 app = Flask(__name__, static_folder=os.path.join(os.path.dirname(__file__), "static"))
@@ -43,6 +44,36 @@ def _error(e):
 @app.get("/")
 def index():
     return send_from_directory(app.static_folder, "index.html")
+
+
+@app.get("/game")
+def game():
+    return send_from_directory(app.static_folder, "game.html")
+
+
+@app.get("/api/round")
+def new_round():
+    try:
+        wave = _int(request.args, "wave", 1, 1)
+        seed = request.args.get("seed")
+        procs = make_round(wave, seed)
+    except ValueError as e:
+        return _error(e)
+    return jsonify({"procs": [vars(p) for p in procs], "options": options_for(wave),
+                    "ice_limit": ICE_LIMIT})
+
+
+@app.post("/api/judge")
+def judge_round():
+    data = request.get_json(silent=True) or {}
+    try:
+        procs = _procs(data)
+        out = judge(procs, data.get("choice", ""), _int(data, "wave", 1, 1))
+        if data.get("hint"):
+            out = hint(procs)
+    except ValueError as e:
+        return _error(e)
+    return jsonify(out)
 
 
 @app.get("/api/meta")

@@ -45,3 +45,18 @@ def test_run_validation_errors(client):
 def test_compare_with_extended(client):
     r = client.post("/api/compare", json={"procs": PROCS, "extended": True}).get_json()
     assert set(r["results"]) >= {"FCFS", "MLFQ"} and r["best"]
+
+
+def test_game_round_and_judge(client):
+    r = client.get("/api/round?wave=2&seed=7").get_json()
+    assert r["procs"] and "FCFS" in r["options"]
+    assert client.get("/api/round?wave=2&seed=7").get_json() == r      # seeded => repeatable
+    j = client.post("/api/judge", json={"procs": r["procs"], "choice": "SJF", "wave": 2}).get_json()
+    assert j["verdict"] in ("perfect", "ok", "bad") and j["best"] and j["gantt"]
+    best = j["best"][0]
+    assert client.post("/api/judge", json={"procs": r["procs"], "choice": best, "wave": 2}
+                       ).get_json()["verdict"] == "perfect"
+    assert client.post("/api/judge", json={"procs": r["procs"], "choice": "NOPE"}).status_code == 400
+    h = client.post("/api/judge", json={"procs": r["procs"], "choice": "FCFS", "hint": True}).get_json()
+    assert h["recommended"]
+    assert client.get("/game").status_code == 200
