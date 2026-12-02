@@ -7,6 +7,7 @@
   body { margin:0; background:var(--bg); color:#e6edf3; font-family:Consolas,monospace; display:flex; justify-content:center; padding:12px; }
   #wrap { position:relative; width:800px; }
   canvas { display:block; background:#0b0f14; border:2px solid #1b2530; border-radius:8px; width:800px; height:640px; cursor:crosshair; }
+  .fx { position:absolute; inset:0; border-radius:8px; pointer-events:none; }
   #ov { position:absolute; inset:0; background:rgba(5,8,12,.93); border-radius:8px; padding:20px 24px; overflow:auto; }
   #ov[hidden], .hide { display:none; }
   h2 { color:var(--fg); margin:0 0 4px; font-size:22px; }
@@ -31,11 +32,13 @@
 </style></head><body>
 <div id="wrap">
   <canvas id="c" width="800" height="640"></canvas>
+  <div class="fx" style="background:repeating-linear-gradient(0deg,rgba(255,255,255,.03) 0,rgba(255,255,255,.03) 1px,transparent 1px,transparent 3px)"></div>
+  <div class="fx" style="background:radial-gradient(ellipse at center,transparent 55%,rgba(0,0,0,.6) 100%)"></div>
   <div id="ov">
     <div id="menu">
       <h2>CYBERBREACH // ARCADE</h2>
       <p class="sub">Defend the mainframe. Scripts fall from above. Shoot one, then pick the scheduling algorithm that gives the lowest average waiting time. Be fast: the clock is ticking.</p>
-      <p>Move: <kbd>←</kbd> <kbd>→</kbd> or mouse &nbsp; Fire: <kbd>Space</kbd> or click &nbsp; Pick: click or <kbd>1</kbd>-<kbd>5</kbd></p>
+      <p>Move: <kbd>←</kbd> <kbd>→</kbd> or mouse &nbsp; Fire: hold <kbd>Space</kbd> or the mouse button &nbsp; Pick: click or <kbd>1</kbd>-<kbd>5</kbd></p>
       <p>Trace rises on wrong picks and on scripts that reach the bottom. Three ICE strikes or 100% Trace and you lose. You get 3 hints.</p>
       <button id="start">START</button> <a href="/" style="color:#7f93a6;margin-left:14px">&larr; Menu</a>
     </div>
@@ -64,12 +67,12 @@
 </div>
 <script>
 const $ = id => document.getElementById(id);
-const cv = $("c"), ctx = cv.getContext("2d"), W = 800, H = 640, FLOOR = 560;
-let S, keys = {}, last = 0, mouseX = null, cur = null, timerLeft = 0, timerMax = 1, mode = "menu";
+const cv = $("c"), ctx = cv.getContext("2d"), W = 800, H = 640, FLOOR = 515;
+let held = false, S, keys = {}, last = 0, mouseX = null, cur = null, timerLeft = 0, timerMax = 1, mode = "menu";
 
 function reset() {
-  S = {x: W/2, bullets: [], enemies: [], trace: 0, strikes: 0, score: 0, wave: 1, kills: 0,
-       hints: 3, spawn: 0, fireCd: 0, flash: 0, t: 0};
+  S = {x: W/2, bullets: [], enemies: [], parts: [], floats: [], trace: 0, strikes: 0, score: 0, wave: 1, kills: 0,
+       hints: 3, spawn: 0, fireCd: 0, flash: 0, t: 0, combo: 0, muzzle: 0, shake: 0};
 }
 reset();
 
@@ -79,18 +82,20 @@ async function api(url, body) {
 }
 function spawn() {
   const seed = Math.random().toString(36).slice(2);
-  const e = {x: 60 + Math.random() * (W - 120), y: -40, w: 96, h: 44,
-             vy: 55 + S.wave * 10, id: Math.floor(Math.random() * 900 + 100), data: null};
-  e.data = api(`/api/round?wave=${S.wave}&seed=${seed}`).then(d => (e.n = d.procs.length, d));
+  const e = {x: 60 + Math.random() * (W - 120), y: -40, w: 156, h: 62,
+             vy: 60 + S.wave * 11, id: Math.floor(Math.random() * 900 + 100), data: null};
+  e.data = api(`/api/round?wave=${S.wave}&seed=${seed}`).then(d => (e.n = d.procs.length, e.p1 = d.procs.some(p => p.priority === 1), d));
   S.enemies.push(e);
 }
 function fire() {
   if (mode !== "play" || S.fireCd > 0) return;
-  S.bullets.push({x: S.x, y: FLOOR + 10}); S.fireCd = 0.25;
+  S.bullets.push({x: S.x - 9, y: FLOOR + 8, py: FLOOR + 8}, {x: S.x + 9, y: FLOOR + 8, py: FLOOR + 8});
+  S.fireCd = 0.09; S.muzzle = 0.06;
 }
 
 function update(dt) {
-  S.t += dt; S.fireCd -= dt; S.flash = Math.max(0, S.flash - dt);
+  S.t += dt; S.fireCd -= dt; S.flash = Math.max(0, S.flash - dt); S.muzzle -= dt; S.shake = Math.max(0, S.shake - dt);
+  if (keys[" "] || held) fire();
   const sp = 420;
   if (keys.ArrowLeft || keys.a) S.x -= sp * dt;
   if (keys.ArrowRight || keys.d) S.x += sp * dt;
@@ -98,20 +103,38 @@ function update(dt) {
   S.x = Math.max(30, Math.min(W - 30, S.x));
   S.spawn -= dt;
   if (S.spawn <= 0) { spawn(); S.spawn = Math.max(1.3, 2.8 - S.wave * 0.2); }
-  S.bullets.forEach(b => b.y -= 640 * dt);
+  S.bullets.forEach(b => { b.py = b.y; b.y -= 1150 * dt; });
   S.bullets = S.bullets.filter(b => b.y > -10);
   for (const e of S.enemies) e.y += e.vy * dt;
   for (const b of S.bullets) for (const e of S.enemies) {
-    if (!e.hit && b.x > e.x - e.w/2 && b.x < e.x + e.w/2 && b.y < e.y + e.h && b.y > e.y) {
-      b.y = -99; e.hit = true; openDecision(e); return;
+    if (!e.hit && b.x > e.x - e.w/2 && b.x < e.x + e.w/2 && b.y < e.y + e.h && b.py > e.y) {
+      burst(b.x, e.y + e.h, 10, "#39ff88"); b.y = -99; e.hit = true; e.flashT = 0.3; S.shake = 0.15; openDecision(e); return;
     }
   }
   for (const e of S.enemies) if (e.y > FLOOR - 10 && !e.hit) {
-    e.dead = true; S.trace = Math.min(100, S.trace + 12); S.flash = 0.4;
+    e.dead = true; S.trace = Math.min(100, S.trace + 12); S.flash = 0.4; S.combo = 0; S.shake = 0.3;
   }
   S.enemies = S.enemies.filter(e => !e.dead && !e.done);
+  tickFx(dt);
   checkOver();
 }
+
+function burst(x, y, n, col) {
+  for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, v = 60 + Math.random() * 260;
+    S.parts.push({x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0.45 + Math.random() * 0.4, max: 0.85, col}); }
+}
+function tickFx(dt) {
+  for (const p of S.parts) { p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt; }
+  S.parts = S.parts.filter(p => p.life > 0);
+  for (const f of S.floats) { f.y -= 40 * dt; f.life -= dt; }
+  S.floats = S.floats.filter(f => f.life > 0);
+}
+function explode(e, pts) {
+  burst(e.x, e.y + e.h / 2, 38, "#ff8a3d"); burst(e.x, e.y + e.h / 2, 14, "#ffffff");
+  S.floats.push({x: e.x, y: e.y, text: pts > 0 ? "+" + pts : "MISS", col: pts > 0 ? "#f5c84b" : "#ff5c93", life: 1});
+}
+const rain = Array.from({length: 14}, (_, i) => ({x: 20 + i * 57 + Math.random() * 20, sp: 25 + Math.random() * 45, off: Math.random() * 640,
+  txt: Array.from({length: 9}, () => "0123456789ABCDEF"[Math.floor(Math.random() * 16)]), a: 0.07 + Math.random() * 0.1}));
 
 function checkOver() {
   if (S.trace >= 100 || S.strikes >= 3) {
@@ -142,15 +165,17 @@ async function pick(choice) {
   try { j = await api("/api/judge", {procs: cur.d.procs, choice, wave: S.wave}); }
   catch (err) { cur.picked = false; return; }
   let msg, cls;
-  if (j.verdict === "perfect") { S.trace = Math.max(0, S.trace - 8); S.score += 100 + Math.round(left * 10); msg = "PERFECT"; cls = "ok"; }
-  else if (j.verdict === "ok") { S.score += 50 + Math.round(left * 5); msg = "GOOD ENOUGH"; cls = "ok"; }
-  else { S.trace = Math.min(100, S.trace + Math.min(30, 8 + Math.round(j.delta * 8))); msg = "WRONG CALL"; cls = "bad"; }
+  const mult = 1 + 0.25 * Math.min(S.combo, 8); let pts = 0;
+  if (j.verdict === "perfect") { S.trace = Math.max(0, S.trace - 8); pts = Math.round((100 + left * 10) * mult); S.combo++; msg = "PERFECT"; cls = "ok"; }
+  else if (j.verdict === "ok") { pts = Math.round((50 + left * 5) * mult); S.combo++; msg = "GOOD ENOUGH"; cls = "ok"; }
+  else { S.trace = Math.min(100, S.trace + Math.min(30, 8 + Math.round(j.delta * 8))); S.combo = 0; msg = "WRONG CALL"; cls = "bad"; }
+  S.score += pts; cur.pts = pts;
   if (j.ice.length) S.strikes++;
   result(j, msg, cls);
 }
 function timeout() {
   if (!cur || cur.picked) return; cur.picked = true;
-  S.trace = Math.min(100, S.trace + 15);
+  S.trace = Math.min(100, S.trace + 15); S.combo = 0; cur.pts = 0;
   show("result"); $("rverdict").textContent = "TOO SLOW"; $("rverdict").className = "verdict bad";
   $("rline").textContent = "You hesitated. The trace jumped +15%.";
   $("gantt").innerHTML = ""; $("bgantt").innerHTML = ""; $("rbest").textContent = "-"; $("rice").textContent = "";
@@ -166,7 +191,7 @@ function result(j, msg, cls) {
 }
 function cont() {
   if (mode === "over") return;
-  if (cur) { cur.e.done = true; if (cur.picked && !$("result").classList.contains("hide")) {} }
+  if (cur) { cur.e.done = true; explode(cur.e, cur.pts || 0); }
   S.kills++; if (S.kills % 4 === 0) S.wave++;
   cur = null;
   if (S.trace >= 100 || S.strikes >= 3) { checkOver(); return; }
@@ -192,34 +217,95 @@ addEventListener("keydown", e => {
 });
 addEventListener("keyup", e => keys[e.key] = false);
 cv.addEventListener("mousemove", e => { const r = cv.getBoundingClientRect(); mouseX = (e.clientX - r.left) * W / r.width; });
-cv.addEventListener("click", fire);
+cv.addEventListener("mousedown", e => { held = true; fire(); });
+addEventListener("mouseup", () => held = false);
+
+function hex(cx, cy, r) { ctx.beginPath(); for (let i = 0; i < 6; i++) { const a = Math.PI / 3 * i + Math.PI / 6; ctx[i ? "lineTo" : "moveTo"](cx + r * Math.cos(a), cy + r * Math.sin(a)); } ctx.closePath(); }
+function rr(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); }
 
 function draw() {
-  ctx.fillStyle = "#0b0f14"; ctx.fillRect(0, 0, W, H);
-  ctx.strokeStyle = "#101a24"; ctx.lineWidth = 1;
-  for (let x = 0; x < W; x += 40) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
-  for (let y = (S.t * 30) % 40; y < H; y += 40) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
-  ctx.strokeStyle = "#ff5c93"; ctx.setLineDash([8, 8]); ctx.beginPath(); ctx.moveTo(0, FLOOR); ctx.lineTo(W, FLOOR); ctx.stroke(); ctx.setLineDash([]);
+  const sx = S.shake ? (Math.random() - 0.5) * 8 * S.shake * 4 : 0, sy = S.shake ? (Math.random() - 0.5) * 8 * S.shake * 4 : 0;
+  ctx.save(); ctx.translate(sx, sy);
+  const bg = ctx.createRadialGradient(W/2, H * 0.85, 40, W/2, H * 0.85, 700);
+  bg.addColorStop(0, "#0f2a22"); bg.addColorStop(0.45, "#0a1118"); bg.addColorStop(1, "#05080c");
+  ctx.fillStyle = bg; ctx.fillRect(-10, -10, W + 20, H + 20);
+  ctx.font = "13px Consolas, 'Courier New', monospace"; ctx.textAlign = "center";
+  for (const c of rain) { const y0 = (S.t * c.sp + c.off) % (H + 160) - 160;
+    c.txt.forEach((ch, i) => { ctx.fillStyle = `rgba(57,255,136,${c.a * (0.4 + i / 9)})`; ctx.fillText(ch, c.x, y0 + i * 17); }); }
+  const glow = ctx.createLinearGradient(0, 500, 0, H); glow.addColorStop(0, "rgba(57,255,136,0)"); glow.addColorStop(1, "rgba(57,255,136,0.12)");
+  ctx.fillStyle = glow; ctx.fillRect(0, 500, W, 140);
+  ctx.strokeStyle = "rgba(255,92,147,.85)"; ctx.lineWidth = 2; ctx.setLineDash([10, 8]);
+  ctx.beginPath(); ctx.moveTo(0, FLOOR - 52); ctx.lineTo(W, FLOOR - 52); ctx.stroke(); ctx.setLineDash([]);
+  // target = lowest enemy over the ship
+  let target = null;
+  for (const e of S.enemies) if (!e.hit && Math.abs(e.x - S.x) < e.w / 2 + 6 && (!target || e.y > target.y)) target = e;
   for (const e of S.enemies) {
-    ctx.fillStyle = "#16212d"; ctx.strokeStyle = e.data && e.n ? "#39ff88" : "#25364a"; ctx.lineWidth = 2;
-    ctx.fillRect(e.x - e.w/2, e.y, e.w, e.h); ctx.strokeRect(e.x - e.w/2, e.y, e.w, e.h);
-    ctx.fillStyle = "#e6edf3"; ctx.font = "13px Consolas"; ctx.textAlign = "center";
-    ctx.fillText("script_" + e.id + ".exe", e.x, e.y + 19);
-    ctx.fillStyle = "#7f93a6"; ctx.fillText((e.n || "?") + " tasks", e.x, e.y + 36);
+    const hot = e === target, lock = e.hit;
+    ctx.save();
+    if (hot || lock) { ctx.shadowColor = hot ? "#ff5c93" : "#39ff88"; ctx.shadowBlur = 20; }
+    rr(e.x - e.w/2, e.y, e.w, e.h, 8); ctx.fillStyle = "#0f1a27"; ctx.fill();
+    ctx.lineWidth = 2; ctx.strokeStyle = hot ? "#ff5c93" : lock ? "#39ff88" : "#2b4560"; ctx.stroke();
+    ctx.restore();
+    ctx.save(); rr(e.x - e.w/2, e.y, e.w, e.h, 8); ctx.clip();
+    ctx.fillStyle = "#16283a"; ctx.fillRect(e.x - e.w/2, e.y, e.w, 18);
+    ["#ff5c93", "#f5c84b", "#39ff88"].forEach((c, i) => { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(e.x - e.w/2 + 12 + i * 12, e.y + 9, 3.5, 0, 6.28); ctx.fill(); });
+    if (e.flashT > 0) { e.flashT -= 0.016; ctx.fillStyle = `rgba(255,255,255,${e.flashT})`; ctx.fillRect(e.x - e.w/2, e.y, e.w, e.h); }
+    ctx.restore();
+    ctx.textAlign = "left"; ctx.fillStyle = "#e6edf3"; ctx.font = "13px Consolas, 'Courier New', monospace";
+    ctx.fillText("script_" + e.id + ".exe", e.x - e.w/2 + 10, e.y + 38);
+    ctx.fillStyle = "#7f93a6"; ctx.font = "12px Consolas, 'Courier New', monospace"; ctx.fillText((e.n || "?") + " tasks", e.x - e.w/2 + 10, e.y + 54);
+    if (e.p1) { ctx.fillStyle = "#ff5c93"; rr(e.x - e.w/2 + 82, e.y + 44, 24, 13, 3); ctx.fill(); ctx.fillStyle = "#0b0f14"; ctx.font = "bold 10px Consolas, 'Courier New', monospace"; ctx.fillText("P1", e.x - e.w/2 + 86, e.y + 54); }
   }
-  ctx.fillStyle = "#39ff88";
-  for (const b of S.bullets) ctx.fillRect(b.x - 2, b.y, 4, 14);
-  ctx.beginPath(); ctx.moveTo(S.x, FLOOR + 6); ctx.lineTo(S.x - 22, FLOOR + 48); ctx.lineTo(S.x + 22, FLOOR + 48); ctx.closePath(); ctx.fill();
+  if (target && mode === "play") {  // lock-on brackets + beams
+    const x0 = target.x - target.w/2 - 8, x1 = target.x + target.w/2 + 8, y0 = target.y - 8, y1 = target.y + target.h + 8, L = 14;
+    ctx.strokeStyle = "#ff5c93"; ctx.lineWidth = 2; ctx.beginPath();
+    [[x0, y0, 1, 1], [x1, y0, -1, 1], [x0, y1, 1, -1], [x1, y1, -1, -1]].forEach(([x, y, dx, dy]) => { ctx.moveTo(x + dx * L, y); ctx.lineTo(x, y); ctx.lineTo(x, y + dy * L); });
+    ctx.stroke();
+    if (S.muzzle > -0.15) { ctx.strokeStyle = "rgba(57,255,136,.35)"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(S.x, FLOOR); ctx.lineTo(S.x, target.y + target.h); ctx.stroke(); }
+  }
+  // bullets
+  ctx.shadowColor = "#39ff88"; ctx.shadowBlur = 10;
+  for (const b of S.bullets) { const g = ctx.createLinearGradient(0, b.y, 0, b.y + 24); g.addColorStop(0, "#ffffff"); g.addColorStop(1, "rgba(57,255,136,0)"); ctx.fillStyle = g; ctx.fillRect(b.x - 1.5, b.y, 3, 24); }
+  ctx.shadowBlur = 0;
+  // particles + floating text
+  for (const p of S.parts) { ctx.globalAlpha = Math.max(0, p.life / p.max); ctx.fillStyle = p.col; ctx.fillRect(p.x - 2, p.y - 2, 4, 4); }
+  ctx.globalAlpha = 1; ctx.textAlign = "center"; ctx.font = "bold 20px Consolas, 'Courier New', monospace";
+  for (const f of S.floats) { ctx.globalAlpha = Math.max(0, f.life); ctx.fillStyle = f.col; ctx.shadowColor = f.col; ctx.shadowBlur = 10; ctx.fillText(f.text, f.x, f.y); }
+  ctx.globalAlpha = 1; ctx.shadowBlur = 0;
+  // ship
+  const x = S.x, y = FLOOR + 6, fl = 10 + Math.sin(S.t * 40) * 4;
+  ctx.save(); ctx.shadowColor = "#39ff88"; ctx.shadowBlur = 18;
+  const hull = ctx.createLinearGradient(0, y, 0, y + 64); hull.addColorStop(0, "#8bffc0"); hull.addColorStop(1, "#1f9f5a");
+  ctx.fillStyle = hull; ctx.strokeStyle = "#e6fff1"; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 10, y + 28); ctx.lineTo(x + 34, y + 54); ctx.lineTo(x + 34, y + 62); ctx.lineTo(x + 12, y + 54);
+  ctx.lineTo(x + 8, y + 64); ctx.lineTo(x - 8, y + 64); ctx.lineTo(x - 12, y + 54); ctx.lineTo(x - 34, y + 62); ctx.lineTo(x - 34, y + 54); ctx.lineTo(x - 10, y + 28); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.restore();
+  ctx.fillStyle = "#0b0f14"; ctx.strokeStyle = "#39ff88"; ctx.beginPath(); ctx.moveTo(x, y + 12); ctx.lineTo(x + 6, y + 30); ctx.lineTo(x, y + 40); ctx.lineTo(x - 6, y + 30); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = "#ff8a3d"; ctx.beginPath(); ctx.moveTo(x - 6, y + 64); ctx.lineTo(x, y + 64 + fl + 8); ctx.lineTo(x + 6, y + 64); ctx.fill();
+  ctx.fillStyle = "#ffe08a"; ctx.beginPath(); ctx.moveTo(x - 3, y + 64); ctx.lineTo(x, y + 64 + fl); ctx.lineTo(x + 3, y + 64); ctx.fill();
+  if (S.muzzle > 0) { const g = ctx.createRadialGradient(x, y - 2, 0, x, y - 2, 26); g.addColorStop(0, "rgba(255,255,255,.95)"); g.addColorStop(1, "rgba(57,255,136,0)"); ctx.fillStyle = g; ctx.fillRect(x - 26, y - 28, 52, 52); }
+  ctx.restore();
   // HUD
-  ctx.textAlign = "left"; ctx.font = "15px Consolas"; ctx.fillStyle = "#e6edf3";
-  ctx.fillText(`SCORE ${S.score}   WAVE ${S.wave}   HINTS ${S.hints}`, 14, 24);
-  ctx.fillStyle = "#7f93a6"; ctx.fillText("TRACE", 14, 612);
-  ctx.fillStyle = "#1b2530"; ctx.fillRect(70, 600, 300, 14);
-  ctx.fillStyle = S.trace > 70 ? "#ff5c93" : "#39ff88"; ctx.fillRect(70, 600, 3 * S.trace, 14);
-  ctx.fillStyle = "#e6edf3"; ctx.fillText(S.trace + "%", 378, 612);
-  ctx.fillStyle = "#7f93a6"; ctx.fillText("ICE", 470, 612);
-  for (let i = 0; i < 3; i++) { ctx.fillStyle = i < S.strikes ? "#ff5c93" : "#1b2530"; ctx.fillRect(510 + i * 34, 598, 26, 18); }
-  if (S.flash > 0) { ctx.fillStyle = `rgba(255,92,147,${S.flash})`; ctx.fillRect(0, 0, W, H); }
+  const top = ctx.createLinearGradient(0, 0, 0, 58); top.addColorStop(0, "rgba(11,15,20,.95)"); top.addColorStop(1, "rgba(11,15,20,0)");
+  ctx.fillStyle = top; ctx.fillRect(0, 0, W, 58);
+  ctx.textAlign = "left"; ctx.fillStyle = "#7f93a6"; ctx.font = "13px Consolas, 'Courier New', monospace"; ctx.fillText("SCORE", 22, 30);
+  ctx.fillStyle = "#e6edf3"; ctx.font = "bold 28px Consolas, 'Courier New', monospace"; ctx.fillText(String(S.score).padStart(6, "0"), 78, 38);
+  if (S.combo > 1) { ctx.fillStyle = "#16212d"; rr(210, 18, 96, 26, 13); ctx.fill(); ctx.strokeStyle = "#39ff88"; ctx.lineWidth = 1; ctx.stroke();
+    ctx.fillStyle = "#39ff88"; ctx.font = "bold 14px Consolas, 'Courier New', monospace"; ctx.textAlign = "center"; ctx.fillText("x" + S.combo + " COMBO", 258, 36); }
+  ctx.fillStyle = "#39ff88"; rr(W - 190, 16, 84, 28, 4); ctx.fill(); ctx.fillStyle = "#0b0f14"; ctx.textAlign = "center"; ctx.font = "bold 14px Consolas, 'Courier New', monospace"; ctx.fillText("WAVE " + S.wave, W - 148, 35);
+  ctx.textAlign = "left"; ctx.fillStyle = "#7f93a6"; ctx.font = "14px Consolas, 'Courier New', monospace"; ctx.fillText("HINTS", W - 90, 35);
+  ctx.fillStyle = "#f5c84b"; ctx.font = "bold 14px Consolas, 'Courier New', monospace"; ctx.fillText(String(S.hints), W - 36, 35);
+  const bot = ctx.createLinearGradient(0, H - 76, 0, H); bot.addColorStop(0, "rgba(11,15,20,0)"); bot.addColorStop(1, "rgba(11,15,20,.96)");
+  ctx.fillStyle = bot; ctx.fillRect(0, H - 76, W, 76);
+  ctx.fillStyle = "#7f93a6"; ctx.font = "14px Consolas, 'Courier New', monospace"; ctx.fillText("TRACE", 24, 618);
+  rr(80, 604, 320, 16, 8); ctx.fillStyle = "#16212d"; ctx.fill(); ctx.strokeStyle = "#2b4560"; ctx.lineWidth = 1; ctx.stroke();
+  if (S.trace > 0) { const tg = ctx.createLinearGradient(80, 0, 400, 0); tg.addColorStop(0, "#1f9f5a"); tg.addColorStop(1, S.trace > 70 ? "#ff5c93" : "#39ff88");
+    ctx.save(); ctx.shadowColor = S.trace > 70 ? "#ff5c93" : "#39ff88"; ctx.shadowBlur = 12; rr(80, 604, Math.max(16, 3.2 * S.trace), 16, 8); ctx.fillStyle = tg; ctx.fill(); ctx.restore(); }
+  ctx.fillStyle = "#e6edf3"; ctx.fillText(S.trace + "%", 410, 618);
+  ctx.fillStyle = "#7f93a6"; ctx.fillText("ICE", W - 124, 618);
+  for (let i = 0; i < 3; i++) { hex(W - 80 + i * 28, 612, 11); ctx.fillStyle = i < S.strikes ? "#ff5c93" : "#16212d"; ctx.fill(); ctx.strokeStyle = i < S.strikes ? "#ff5c93" : "#2b4560"; ctx.lineWidth = 2; ctx.stroke(); }
+  ctx.fillStyle = "#7f93a6"; ctx.font = "11px Consolas, 'Courier New', monospace"; ctx.fillText("Move: arrows / mouse   Fire: hold space / click", 24, 80);
+  if (S.flash > 0) { ctx.fillStyle = `rgba(255,92,147,${S.flash * 0.6})`; ctx.fillRect(0, 0, W, H); }
 }
 
 function loop(now) {
