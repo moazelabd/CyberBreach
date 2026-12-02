@@ -80,11 +80,16 @@ async function api(url, body) {
   const r = await fetch(url, body ? {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)} : {});
   const d = await r.json(); if (!r.ok) throw new Error(d.error || "error"); return d;
 }
+// Harder bundle (more tasks, longer bursts, a critical script) = more HP
+function hpFor(procs) {
+  const total = procs.reduce((a, p) => a + p.burst, 0);
+  return 6 + 2 * procs.length + Math.round(total / 2) + (procs.some(p => p.priority === 1) ? 4 : 0);
+}
 function spawn() {
   const seed = Math.random().toString(36).slice(2);
   const e = {x: 60 + Math.random() * (W - 120), y: -40, w: 156, h: 62,
              vy: 60 + S.wave * 11, id: Math.floor(Math.random() * 900 + 100), data: null};
-  e.data = api(`/api/round?wave=${S.wave}&seed=${seed}`).then(d => (e.n = d.procs.length, e.p1 = d.procs.some(p => p.priority === 1), d));
+  e.data = api(`/api/round?wave=${S.wave}&seed=${seed}`).then(d => (e.n = d.procs.length, e.p1 = d.procs.some(p => p.priority === 1), e.maxhp = e.hp = hpFor(d.procs), d));
   S.enemies.push(e);
 }
 function fire() {
@@ -107,8 +112,9 @@ function update(dt) {
   S.bullets = S.bullets.filter(b => b.y > -10);
   for (const e of S.enemies) e.y += e.vy * dt;
   for (const b of S.bullets) for (const e of S.enemies) {
-    if (!e.hit && b.x > e.x - e.w/2 && b.x < e.x + e.w/2 && b.y < e.y + e.h && b.py > e.y) {
-      burst(b.x, e.y + e.h, 10, "#39ff88"); b.y = -99; e.hit = true; e.flashT = 0.3; S.shake = 0.15; openDecision(e); return;
+    if (!e.hit && e.hp > 0 && b.x > e.x - e.w/2 && b.x < e.x + e.w/2 && b.y < e.y + e.h && b.py > e.y) {
+      b.y = -99; e.hp--; e.flashT = 0.12; burst(b.x, e.y + e.h, 3, "#39ff88");
+      if (e.hp <= 0) { burst(e.x, e.y + e.h, 14, "#ffffff"); e.hit = true; S.shake = 0.15; openDecision(e); return; }
     }
   }
   for (const e of S.enemies) if (e.y > FLOOR - 10 && !e.hit) {
@@ -251,6 +257,9 @@ function draw() {
     ["#ff5c93", "#f5c84b", "#39ff88"].forEach((c, i) => { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(e.x - e.w/2 + 12 + i * 12, e.y + 9, 3.5, 0, 6.28); ctx.fill(); });
     if (e.flashT > 0) { e.flashT -= 0.016; ctx.fillStyle = `rgba(255,255,255,${e.flashT})`; ctx.fillRect(e.x - e.w/2, e.y, e.w, e.h); }
     ctx.restore();
+    if (e.maxhp) { const f = Math.max(0, e.hp / e.maxhp), bx = e.x - e.w/2, by = e.y - 12;
+      ctx.fillStyle = "#16212d"; rr(bx, by, e.w, 7, 3); ctx.fill();
+      if (f > 0) { ctx.fillStyle = f > 0.5 ? "#39ff88" : f > 0.25 ? "#f5c84b" : "#ff5c93"; rr(bx, by, Math.max(4, e.w * f), 7, 3); ctx.fill(); } }
     ctx.textAlign = "left"; ctx.fillStyle = "#e6edf3"; ctx.font = "13px Consolas, 'Courier New', monospace";
     ctx.fillText("script_" + e.id + ".exe", e.x - e.w/2 + 10, e.y + 38);
     ctx.fillStyle = "#7f93a6"; ctx.font = "12px Consolas, 'Courier New', monospace"; ctx.fillText((e.n || "?") + " tasks", e.x - e.w/2 + 10, e.y + 54);
