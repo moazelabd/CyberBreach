@@ -1,5 +1,5 @@
 import pytest
-from scheduler.input import parse_process, ask_processes
+from scheduler.input import parse_process
 from scheduler.presets import PRESETS
 from scheduler import ALGORITHMS, compute_metrics, averages
 
@@ -16,12 +16,6 @@ def test_invalid(args):
 def test_valid():
     p = parse_process("A", "0", "3", "2")
     assert (p.arrival, p.burst, p.priority) == (0, 3, 2)
-
-
-def test_ask_processes_retries_on_bad_input():
-    answers = iter(["A", "0", "abc", "", "A", "0", "3", "", ""])
-    procs = ask_processes(lambda _="": next(answers))
-    assert len(procs) == 1 and procs[0].burst == 3 and procs[0].priority == 5
 
 
 def test_presets_show_expected_tradeoffs():

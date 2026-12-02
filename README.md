@@ -12,7 +12,6 @@ Implemented in **Python** (instead of x86 Assembly as in the original proposal).
 ```
 pip install -r requirements.txt
 python gui_main.py      # desktop GUI (Tkinter, comes with Python on Windows)
-python main.py          # terminal version
 python run_web.py       # website at http://127.0.0.1:5000  (menu at /, simulator at /simulator, arcade game at /game)
 python -m pytest        # tests
 ```
@@ -41,7 +40,7 @@ zero burst, empty fields, non-numbers and duplicate names.
 - **Single-cycle stepper** (Pause / Step +1 / Play) with a live PCB table
   (READY / RUNNING / PREEMPTED / DONE, remaining burst) and an event log with exact preemption cycles.
 
-**Frontends:** Tkinter desktop GUI, terminal, and a Flask website that runs the same Python
+**Frontends:** Tkinter desktop GUI and a Flask website that runs the same Python
 engine (no duplicated logic).
 
 Not implemented: audio feedback, the x86 Assembly core, WebAssembly, leaderboard / mission sharing.
@@ -58,7 +57,6 @@ scheduler/game.py         trace meter, ICE, S-Rank, advisor, autopsy
 scheduler/presets.py      scenarios and mission limits
 scheduler/stepper.py      single-cycle stepper and PCB states
 scheduler/input.py        input parsing + validation, CLI input loop
-scheduler/gantt.py        Gantt PNG (matplotlib)
 gui/                      Tkinter app, model (no tkinter), Gantt layout math
 web/                      Flask API + single-page UI
 tests/                    unit tests
