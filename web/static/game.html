@@ -23,9 +23,15 @@
   button:hover { border-color:var(--fg); }
   button.rec { border-color:var(--fg); box-shadow:0 0 12px var(--fg); }
   button.good { border-color:var(--fg); } button.badc { border-color:var(--pink); }
-  #gantt { display:flex; margin:6px 0 12px; height:34px; }
-  #gantt span { display:flex; align-items:center; justify-content:center; border:1px solid #0b0f14; background:#1d3b2e; font-size:13px; min-width:18px; }
-  #gantt span.IDLE { background:#222; color:var(--dim); } #gantt span.CS { background:#3b1d2a; }
+  .gbar { display:flex; margin:6px 0 12px; height:34px; }
+  .gbar span { display:flex; align-items:center; justify-content:center; border:1px solid #0b0f14; background:#1d3b2e; font-size:13px; min-width:6px; opacity:0; transition:opacity .25s; }
+  .gbar span.on { opacity:1; }
+  .gbar span.IDLE { background:#222; color:var(--dim); } .gbar span.CS { background:#3b1d2a; }
+  .gbar span.pad { background:transparent; border:0; }
+  #clock { color:#f5c84b; font-weight:bold; margin:0 0 8px; }
+  .board { width:auto; min-width:300px; } .board td.me { color:#f5c84b; font-weight:bold; }
+  #pname { background:#16212d; color:#e6edf3; border:2px solid #25364a; border-radius:8px; padding:8px 12px; font:inherit; width:150px; }
+  .legend span { margin-right:14px; font-size:13px; color:var(--dim); }
   .verdict { font-size:26px; font-weight:bold; margin:4px 0; }
   .ok { color:var(--fg); } .bad { color:var(--pink); }
   kbd { background:#16212d; border:1px solid #25364a; border-radius:4px; padding:1px 6px; }
@@ -40,12 +46,16 @@
       <p class="sub">Defend the mainframe. Scripts fall from above. Shoot one, then pick the scheduling algorithm that gives the lowest average waiting time. Be fast: the clock is ticking.</p>
       <p>Move: <kbd>←</kbd> <kbd>→</kbd> or mouse &nbsp; Fire: hold <kbd>Space</kbd> or the mouse button &nbsp; Pick: click or <kbd>1</kbd>-<kbd>5</kbd></p>
       <p>Trace rises on wrong picks and on scripts that reach the bottom. Three ICE strikes or 100% Trace and you lose. You get 3 hints.</p>
+      <p class="legend"><span><b style="color:#4dd0ff">S</b> Shield: blocks 1 ICE strike</span><span><b style="color:#f5c84b">2x</b> next score doubled</span><span><b style="color:#b388ff">T</b> +10s on next timer</span><span><b style="color:#39ff88">?</b> +1 hint</span></p>
+      <p class="sub">Destroyed scripts sometimes drop a power-up. Catch it with your ship.</p>
+      <div id="mboard"></div>
       <button id="start">START</button> <a href="/" style="color:#7f93a6;margin-left:14px">&larr; Menu</a>
     </div>
     <div id="decide" class="hide">
       <h2 id="dtitle">INCOMING SCRIPTS</h2>
       <p class="sub">Which algorithm gives the lowest average waiting time? Priority 1 = critical (ICE danger).</p>
       <table id="dtable"></table>
+      <p id="pu" class="sub" style="margin:-4px 0 8px"></p>
       <div id="timer"><div></div></div>
       <div class="opts" id="opts"></div>
       <p style="margin-top:14px"><button id="hintbtn">HINT (<span id="hints">3</span>)</button> <span id="hintmsg" class="sub"></span></p>
@@ -53,28 +63,87 @@
     <div id="result" class="hide">
       <div class="verdict" id="rverdict"></div>
       <p id="rline"></p>
-      <p class="sub">Your pick</p><div id="gantt"></div>
-      <p class="sub">Best: <span id="rbest"></span></p><div id="bgantt" style="display:flex;height:34px;margin-bottom:12px"></div>
+      <p id="clock">CPU clock: t = 0</p>
+      <p class="sub">Your pick</p><div id="gantt" class="gbar"></div>
+      <p class="sub">Best: <span id="rbest"></span></p><div id="bgantt" class="gbar"></div>
       <p id="rice" class="bad"></p>
-      <button id="cont">CONTINUE ▶</button>
+      <button id="cont">CONTINUE ▶</button> <button id="replay">↻ REPLAY</button>
     </div>
     <div id="over" class="hide">
       <h2 style="color:var(--pink)">TRACE COMPLETE // YOU'RE CAUGHT</h2>
       <p id="oline"></p>
+      <p><input id="pname" maxlength="12" placeholder="Your name"> <button id="savename">SAVE NAME</button></p>
+      <div id="oboard"></div>
       <button id="again">PLAY AGAIN</button>
     </div>
   </div>
+  <button id="mute" style="position:absolute;right:0;bottom:-44px;padding:4px 12px;font-size:13px;z-index:10">SOUND: ON (M)</button>
 </div>
 <script>
 const $ = id => document.getElementById(id);
 const cv = $("c"), ctx = cv.getContext("2d"), W = 800, H = 640, FLOOR = 515;
-let held = false, S, keys = {}, last = 0, mouseX = null, cur = null, timerLeft = 0, timerMax = 1, mode = "menu";
+let lastTickSec = 99, held = false, S, keys = {}, last = 0, mouseX = null, cur = null, timerLeft = 0, timerMax = 1, mode = "menu";
 
 function reset() {
   S = {x: W/2, bullets: [], enemies: [], parts: [], floats: [], trace: 0, strikes: 0, score: 0, wave: 1, kills: 0,
-       hints: 3, spawn: 0, fireCd: 0, flash: 0, t: 0, combo: 0, muzzle: 0, shake: 0};
+       hints: 3, spawn: 0, fireCd: 0, flash: 0, t: 0, combo: 0, muzzle: 0, shake: 0,
+       drops: [], pu: {shield: false, x2: false, slow: false}};
 }
 reset();
+
+// ---------- sound (Web Audio, no files) ----------
+let AC = null, muted = false;
+function audio() {
+  if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} }
+  if (AC && AC.state === "suspended") AC.resume();
+  return AC;
+}
+function tone(f1, f2, dur, type = "square", vol = 0.05, delay = 0) {
+  if (muted) return; const a = audio(); if (!a) return;
+  const t = a.currentTime + delay, o = a.createOscillator(), g = a.createGain();
+  o.type = type; o.frequency.setValueAtTime(f1, t); o.frequency.exponentialRampToValueAtTime(Math.max(1, f2), t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g); g.connect(a.destination); o.start(t); o.stop(t + dur + 0.02);
+}
+function noise(dur, vol = 0.18) {
+  if (muted) return; const a = audio(); if (!a) return;
+  const n = Math.floor(a.sampleRate * dur), buf = a.createBuffer(1, n, a.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
+  const src = a.createBufferSource(), g = a.createGain(), f = a.createBiquadFilter();
+  f.type = "lowpass"; f.frequency.value = 1200; g.gain.value = vol; src.buffer = buf;
+  src.connect(f); f.connect(g); g.connect(a.destination); src.start();
+}
+const SFX = {
+  shoot: () => tone(900, 280, 0.06, "square", 0.025),
+  hit: () => tone(240, 110, 0.05, "sawtooth", 0.035),
+  boom: () => { noise(0.45, 0.22); tone(140, 30, 0.4, "sawtooth", 0.07); },
+  open: () => { tone(400, 800, 0.12, "triangle", 0.06); tone(800, 1200, 0.12, "triangle", 0.06, 0.1); },
+  perfect: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, f, 0.13, "triangle", 0.07, i * 0.07)),
+  good: () => { tone(523, 523, 0.12, "triangle", 0.06); tone(659, 659, 0.16, "triangle", 0.06, 0.1); },
+  wrong: () => { tone(220, 70, 0.4, "sawtooth", 0.08); noise(0.2, 0.08); },
+  ice: () => [0, 0.18, 0.36].forEach((d, i) => tone(i % 2 ? 500 : 900, i % 2 ? 500 : 900, 0.14, "square", 0.06, d)),
+  pickup: () => { tone(500, 1100, 0.14, "square", 0.05); tone(1100, 1500, 0.1, "square", 0.04, 0.12); },
+  tick: () => tone(1000, 1000, 0.04, "square", 0.03),
+  over: () => [440, 330, 247, 165].forEach((f, i) => tone(f, f * 0.9, 0.3, "sawtooth", 0.07, i * 0.2)),
+};
+function setMute(m) { muted = m; $("mute").textContent = "SOUND: " + (m ? "OFF" : "ON") + " (M)"; }
+$("mute").onclick = () => { setMute(!muted); audio(); };
+
+// ---------- leaderboard (localStorage, per browser) ----------
+function loadBoard() { try { return JSON.parse(localStorage.getItem("cb_board") || "[]"); } catch (e) { return []; } }
+function saveBoard(b) { try { localStorage.setItem("cb_board", JSON.stringify(b)); } catch (e) {} }
+function boardHTML(b, hiId) {
+  if (!b.length) return "";
+  return "<p class='sub'>HIGH SCORES</p><table class='board'><tr><th>#</th><th>Name</th><th>Score</th><th>Wave</th></tr>" +
+    b.slice(0, 5).map((e, i) => `<tr><td>${i + 1}</td><td class="${e.id === hiId ? 'me' : ''}">${e.name.replace(/[<>&]/g, "")}</td><td>${e.score}</td><td>${e.wave}</td></tr>`).join("") + "</table>";
+}
+let lastEntry = null;
+function recordScore() {
+  lastEntry = null; if (S.score <= 0) return;
+  let nm = "PLAYER"; try { nm = localStorage.getItem("cb_name") || "PLAYER"; } catch (e) {}
+  lastEntry = {id: Date.now(), name: nm, score: S.score, wave: S.wave};
+  const b = loadBoard(); b.push(lastEntry); b.sort((x, y) => y.score - x.score); saveBoard(b.slice(0, 10));
+}
 
 async function api(url, body) {
   const r = await fetch(url, body ? {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)} : {});
@@ -95,7 +164,7 @@ function spawn() {
 function fire() {
   if (mode !== "play" || S.fireCd > 0) return;
   S.bullets.push({x: S.x - 9, y: FLOOR + 8, py: FLOOR + 8}, {x: S.x + 9, y: FLOOR + 8, py: FLOOR + 8});
-  S.fireCd = 0.09; S.muzzle = 0.06;
+  S.fireCd = 0.09; S.muzzle = 0.06; SFX.shoot();
 }
 
 function update(dt) {
@@ -113,18 +182,32 @@ function update(dt) {
   for (const e of S.enemies) e.y += e.vy * dt;
   for (const b of S.bullets) for (const e of S.enemies) {
     if (!e.hit && e.hp > 0 && b.x > e.x - e.w/2 && b.x < e.x + e.w/2 && b.y < e.y + e.h && b.py > e.y) {
-      b.y = -99; e.hp--; e.flashT = 0.12; burst(b.x, e.y + e.h, 3, "#39ff88");
-      if (e.hp <= 0) { burst(e.x, e.y + e.h, 14, "#ffffff"); e.hit = true; S.shake = 0.15; openDecision(e); return; }
+      b.y = -99; e.hp--; e.flashT = 0.12; burst(b.x, e.y + e.h, 3, "#39ff88"); if (e.hp > 0 && Math.random() < 0.5) SFX.hit();
+      if (e.hp <= 0) { burst(e.x, e.y + e.h, 14, "#ffffff"); e.hit = true; S.shake = 0.15; SFX.open(); openDecision(e); return; }
     }
   }
   for (const e of S.enemies) if (e.y > FLOOR - 10 && !e.hit) {
-    e.dead = true; S.trace = Math.min(100, S.trace + 12); S.flash = 0.4; S.combo = 0; S.shake = 0.3;
+    e.dead = true; S.trace = Math.min(100, S.trace + 12); S.flash = 0.4; S.combo = 0; S.shake = 0.3; SFX.wrong();
   }
   S.enemies = S.enemies.filter(e => !e.dead && !e.done);
+  for (const d of S.drops) {
+    d.y += 150 * dt;
+    if (d.y > FLOOR - 6 && d.y < FLOOR + 70 && Math.abs(d.x - S.x) < 44) { collect(d); d.gone = true; }
+    else if (d.y > H) d.gone = true;
+  }
+  S.drops = S.drops.filter(d => !d.gone);
   tickFx(dt);
   checkOver();
 }
 
+const PU = {shield: {c: "#4dd0ff", t: "S", n: "SHIELD"}, x2: {c: "#f5c84b", t: "2x", n: "2x SCORE"},
+            slow: {c: "#b388ff", t: "T", n: "+10s TIMER"}, hint: {c: "#39ff88", t: "?", n: "+1 HINT"}};
+function collect(d) {
+  SFX.pickup();
+  if (d.type === "hint") S.hints++; else S.pu[d.type] = true;
+  S.floats.push({x: S.x, y: FLOOR - 10, text: PU[d.type].n, col: PU[d.type].c, life: 1.2});
+  burst(S.x, FLOOR, 16, PU[d.type].c);
+}
 function burst(x, y, n, col) {
   for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, v = 60 + Math.random() * 260;
     S.parts.push({x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0.45 + Math.random() * 0.4, max: 0.85, col}); }
@@ -144,13 +227,22 @@ const rain = Array.from({length: 14}, (_, i) => ({x: 20 + i * 57 + Math.random()
 
 function checkOver() {
   if (S.trace >= 100 || S.strikes >= 3) {
-    mode = "over"; show("over");
+    mode = "over"; SFX.over(); recordScore(); show("over");
+    $("pname").value = lastEntry ? lastEntry.name : ""; $("oboard").innerHTML = boardHTML(loadBoard(), lastEntry && lastEntry.id);
     $("oline").textContent = `Score ${S.score}  |  Wave ${S.wave}  |  ` +
       (S.strikes >= 3 ? "ICE lockdown: 3 strikes." : "Trace reached 100%.");
   }
 }
 
-function show(id) { for (const k of ["menu","decide","result","over"]) $(k).classList.toggle("hide", k !== id); $("ov").hidden = false; }
+function show(id) { for (const k of ["menu","decide","result","over"]) $(k).classList.toggle("hide", k !== id); $("ov").hidden = false;
+  if (id === "menu") $("mboard").innerHTML = boardHTML(loadBoard()); }
+$("savename").onclick = () => {
+  if (!lastEntry) return;
+  const nm = ($("pname").value.trim() || "PLAYER").slice(0, 12);
+  lastEntry.name = nm; try { localStorage.setItem("cb_name", nm); } catch (e) {}
+  const b = loadBoard(), r = b.find(x => x.id === lastEntry.id); if (r) r.name = nm; saveBoard(b);
+  $("oboard").innerHTML = boardHTML(b, lastEntry.id);
+};
 
 async function openDecision(e) {
   mode = "decide"; cur = {e, picked: false};
@@ -161,7 +253,11 @@ async function openDecision(e) {
     d.procs.map(p => `<tr><td>${p.pid}</td><td>${p.arrival}</td><td>${p.burst}</td><td class="${p.priority===1?'p1':''}">${p.priority}</td></tr>`).join("");
   $("opts").innerHTML = d.options.map((o, i) => `<button data-o="${o}">${i+1}. ${o}</button>`).join("");
   document.querySelectorAll("#opts button").forEach(b => b.onclick = () => pick(b.dataset.o));
-  timerMax = timerLeft = Math.max(12, 30 - S.wave * 1.5);
+  timerMax = timerLeft = Math.max(12, 30 - S.wave * 1.5) + (S.pu.slow ? 10 : 0);
+  if (S.pu.slow) S.pu.slow = false;
+  const act = [S.pu.shield && "SHIELD", S.pu.x2 && "2x SCORE"].filter(Boolean);
+  $("pu").textContent = act.length ? "Active: " + act.join(", ") : "";
+  lastTickSec = 99;
 }
 
 async function pick(choice) {
@@ -175,29 +271,56 @@ async function pick(choice) {
   if (j.verdict === "perfect") { S.trace = Math.max(0, S.trace - 8); pts = Math.round((100 + left * 10) * mult); S.combo++; msg = "PERFECT"; cls = "ok"; }
   else if (j.verdict === "ok") { pts = Math.round((50 + left * 5) * mult); S.combo++; msg = "GOOD ENOUGH"; cls = "ok"; }
   else { S.trace = Math.min(100, S.trace + Math.min(30, 8 + Math.round(j.delta * 8))); S.combo = 0; msg = "WRONG CALL"; cls = "bad"; }
+  if (pts && S.pu.x2) { pts *= 2; S.pu.x2 = false; msg += " (2x)"; }
   S.score += pts; cur.pts = pts;
-  if (j.ice.length) S.strikes++;
-  result(j, msg, cls);
+  let shielded = false;
+  if (j.ice.length) { if (S.pu.shield) { S.pu.shield = false; shielded = true; } else S.strikes++; }
+  if (j.verdict === "perfect") SFX.perfect(); else if (j.verdict === "ok") SFX.good(); else SFX.wrong();
+  if (j.ice.length && !shielded) setTimeout(SFX.ice, 350);
+  result(j, msg, cls, shielded);
 }
 function timeout() {
-  if (!cur || cur.picked) return; cur.picked = true;
+  if (!cur || cur.picked) return; cur.picked = true; SFX.wrong(); stopReplay();
   S.trace = Math.min(100, S.trace + 15); S.combo = 0; cur.pts = 0;
   show("result"); $("rverdict").textContent = "TOO SLOW"; $("rverdict").className = "verdict bad";
   $("rline").textContent = "You hesitated. The trace jumped +15%.";
-  $("gantt").innerHTML = ""; $("bgantt").innerHTML = ""; $("rbest").textContent = "-"; $("rice").textContent = "";
+  $("gantt").innerHTML = ""; $("bgantt").innerHTML = ""; $("rbest").textContent = "-"; $("rice").textContent = ""; $("clock").textContent = ""; $("replay").classList.add("hide");
 }
-function bar(g, el) {
-  el.innerHTML = g.map(([p, a, b]) => `<span class="${p}" style="flex:${b - a}">${p === "IDLE" || p === "CS" ? "" : p}</span>`).join("");
+let replayTimer = null, lastJ = null;
+function stopReplay() { if (replayTimer) { clearInterval(replayTimer); replayTimer = null; } }
+function bar(g, el, total) {
+  const end = g.length ? g[g.length - 1][2] : 0;
+  el.innerHTML = g.map(([p, a, b]) => `<span class="${p}" data-a="${a}" style="flex:${b - a}">${p === "IDLE" || p === "CS" ? "" : p}</span>`).join("") +
+    (total > end ? `<span class="pad" style="flex:${total - end}"></span>` : "");
 }
-function result(j, msg, cls) {
+// Animated CPU replay: both Gantt charts fill in together, one time unit at a time
+function replay(j) {
+  stopReplay();
+  const total = Math.max(j.gantt.length ? j.gantt[j.gantt.length - 1][2] : 0, j.best_gantt.length ? j.best_gantt[j.best_gantt.length - 1][2] : 0);
+  bar(j.gantt, $("gantt"), total); bar(j.best_gantt, $("bgantt"), total);
+  let t = 0; $("clock").textContent = "CPU clock: t = 0 / " + total;
+  const step = () => {
+    document.querySelectorAll(".gbar span[data-a]").forEach(sp => { if (+sp.dataset.a <= t) sp.classList.add("on"); });
+    $("clock").textContent = "CPU clock: t = " + t + " / " + total;
+    if (t > 0) SFX.tick();
+    if (t >= total) { stopReplay(); document.querySelectorAll(".gbar span").forEach(sp => sp.classList.add("on")); return; }
+    t++;
+  };
+  step(); replayTimer = setInterval(step, 280);
+}
+$("replay").onclick = () => { if (lastJ) replay(lastJ); };
+function result(j, msg, cls, shielded) {
+  lastJ = j; $("replay").classList.remove("hide");
   show("result"); $("rverdict").textContent = msg; $("rverdict").className = "verdict " + cls;
   $("rline").textContent = `${j.choice}: average waiting ${j.avg_wt.toFixed(2)}  |  best ${j.best_wt.toFixed(2)}`;
-  bar(j.gantt, $("gantt")); bar(j.best_gantt, $("bgantt")); $("rbest").textContent = j.best.join(" / ");
-  $("rice").textContent = j.ice.length ? `ICE STRIKE! ${j.ice.join(", ")} (Priority 1) waited too long.` : "";
+  replay(j); $("rbest").textContent = j.best.join(" / ");
+  $("rice").textContent = j.ice.length ? (shielded ? `SHIELD absorbed the ICE strike on ${j.ice.join(", ")}!` : `ICE STRIKE! ${j.ice.join(", ")} (Priority 1) waited too long.`) : "";
 }
 function cont() {
   if (mode === "over") return;
-  if (cur) { cur.e.done = true; explode(cur.e, cur.pts || 0); }
+  stopReplay();
+  if (cur) { cur.e.done = true; explode(cur.e, cur.pts || 0); SFX.boom();
+    if (Math.random() < 0.4) S.drops.push({x: Math.max(30, Math.min(W - 30, cur.e.x)), y: cur.e.y + 20, type: ["shield", "x2", "slow", "hint"][Math.floor(Math.random() * 4)]}); }
   S.kills++; if (S.kills % 4 === 0) S.wave++;
   cur = null;
   if (S.trace >= 100 || S.strikes >= 3) { checkOver(); return; }
@@ -215,7 +338,9 @@ $("hintbtn").onclick = async () => {
   document.querySelectorAll("#opts button").forEach(b => b.classList.toggle("rec", b.dataset.o === h.recommended));
 };
 addEventListener("keydown", e => {
-  keys[e.key] = true;
+  if (e.target.tagName === "INPUT") { if (e.key === "Enter") $("savename").click(); return; }
+  if (e.key === "m" || e.key === "M") { setMute(!muted); audio(); }
+  keys[e.key] = true; audio();
   if (e.key === " ") { e.preventDefault(); fire(); }
   if (mode === "decide" && cur && cur.d && /^[1-9]$/.test(e.key)) { const o = cur.d.options[+e.key - 1]; if (o) pick(o); }
   if ((e.key === "Enter" || e.key === " ") && mode === "decide" && !$("result").classList.contains("hide")) cont();
@@ -281,6 +406,11 @@ function draw() {
   ctx.globalAlpha = 1; ctx.textAlign = "center"; ctx.font = "bold 20px Consolas, 'Courier New', monospace";
   for (const f of S.floats) { ctx.globalAlpha = Math.max(0, f.life); ctx.fillStyle = f.col; ctx.shadowColor = f.col; ctx.shadowBlur = 10; ctx.fillText(f.text, f.x, f.y); }
   ctx.globalAlpha = 1; ctx.shadowBlur = 0;
+  // power-up drops
+  for (const d of S.drops) { const u = PU[d.type], pulse = 1 + Math.sin(S.t * 8) * 0.08;
+    ctx.save(); ctx.shadowColor = u.c; ctx.shadowBlur = 18; ctx.fillStyle = "#0b0f14"; ctx.strokeStyle = u.c; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.arc(d.x, d.y, 16 * pulse, 0, 6.28); ctx.fill(); ctx.stroke(); ctx.restore();
+    ctx.fillStyle = u.c; ctx.textAlign = "center"; ctx.font = "bold 15px Consolas, 'Courier New', monospace"; ctx.fillText(u.t, d.x, d.y + 5); }
   // ship
   const x = S.x, y = FLOOR + 6, fl = 10 + Math.sin(S.t * 40) * 4;
   ctx.save(); ctx.shadowColor = "#39ff88"; ctx.shadowBlur = 18;
@@ -313,7 +443,11 @@ function draw() {
   ctx.fillStyle = "#e6edf3"; ctx.fillText(S.trace + "%", 410, 618);
   ctx.fillStyle = "#7f93a6"; ctx.fillText("ICE", W - 124, 618);
   for (let i = 0; i < 3; i++) { hex(W - 80 + i * 28, 612, 11); ctx.fillStyle = i < S.strikes ? "#ff5c93" : "#16212d"; ctx.fill(); ctx.strokeStyle = i < S.strikes ? "#ff5c93" : "#2b4560"; ctx.lineWidth = 2; ctx.stroke(); }
-  ctx.fillStyle = "#7f93a6"; ctx.font = "11px Consolas, 'Courier New', monospace"; ctx.fillText("Move: arrows / mouse   Fire: hold space / click", 24, 80);
+  ctx.fillStyle = "#7f93a6"; ctx.font = "11px Consolas, 'Courier New', monospace"; ctx.textAlign = "left"; ctx.fillText("Move: arrows / mouse   Fire: hold space / click", 24, 80);
+  let bx = W - 24; ctx.textAlign = "center";
+  for (const k of ["x2", "shield"]) if (S.pu[k]) { const u = PU[k]; bx -= 54; ctx.fillStyle = "#16212d"; rr(bx, 66, 50, 20, 10); ctx.fill(); ctx.strokeStyle = u.c; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.fillStyle = u.c; ctx.font = "bold 11px Consolas, 'Courier New', monospace"; ctx.fillText(k === "x2" ? "2x" : "SHIELD", bx + 25, 80); }
+  if (S.pu.slow) { bx -= 54; ctx.fillStyle = "#16212d"; rr(bx, 66, 50, 20, 10); ctx.fill(); ctx.strokeStyle = PU.slow.c; ctx.lineWidth = 1.5; ctx.stroke(); ctx.fillStyle = PU.slow.c; ctx.font = "bold 11px Consolas, 'Courier New', monospace"; ctx.fillText("+10s", bx + 25, 80); }
   if (S.flash > 0) { ctx.fillStyle = `rgba(255,92,147,${S.flash * 0.6})`; ctx.fillRect(0, 0, W, H); }
 }
 
@@ -321,7 +455,8 @@ function loop(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   if (mode === "play") update(dt);
   if (mode === "decide" && cur && !cur.picked && cur.d) {
-    timerLeft -= dt; $("timer").firstElementChild.style.width = Math.max(0, 100 * timerLeft / timerMax) + "%";
+    timerLeft -= dt; if (timerLeft < 5 && Math.ceil(timerLeft) !== lastTickSec) { lastTickSec = Math.ceil(timerLeft); if (timerLeft > 0) SFX.tick(); }
+    $("timer").firstElementChild.style.width = Math.max(0, 100 * timerLeft / timerMax) + "%";
     if (timerLeft <= 0) timeout();
   }
   draw(); requestAnimationFrame(loop);
