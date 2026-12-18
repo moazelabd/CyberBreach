@@ -3,7 +3,7 @@ from flask import Flask, jsonify, request, send_from_directory
 
 from scheduler import Process, compute_metrics, averages
 from scheduler.engine import run_algorithm, ALL_NAMES
-from scheduler.compare import compare_all, best_algorithms
+from scheduler.compare import compare_all, best_algorithms, AUTO, pick_best
 from scheduler.game import evaluate, grade, advise, autopsy
 from scheduler.presets import PRESETS, MISSIONS
 from scheduler.input import parse_process
@@ -84,7 +84,7 @@ def judge_round():
 @app.get("/api/meta")
 def meta():
     return jsonify({
-        "algorithms": ALL_NAMES,
+        "algorithms": [AUTO] + ALL_NAMES,
         "presets": {k: {"title": v[0], "mission": MISSIONS.get(k),
                         "procs": [vars(p) for p in v[1]]} for k, v in PRESETS.items()},
     })
@@ -96,13 +96,15 @@ def run():
     try:
         procs = _procs(data)
         name = data.get("algorithm", "FCFS")
-        gantt = run_algorithm(name, procs, aging=bool(data.get("aging")),
-                              cs_cost=1 if data.get("realistic") else 0)
+        aging, cs = bool(data.get("aging")), 1 if data.get("realistic") else 0
+        if name == AUTO:
+            name = pick_best(procs, aging=aging, cs_cost=cs)
+        gantt = run_algorithm(name, procs, aging=aging, cs_cost=cs)
     except ValueError as e:
         return _error(e)
     rows = compute_metrics(procs, gantt)
     avg = averages(rows)
-    out = {"gantt": gantt, "rows": rows, "avg": avg, "rank": grade(procs, avg["WT"]),
+    out = {"chosen": name, "gantt": gantt, "rows": rows, "avg": avg, "rank": grade(procs, avg["WT"]),
            "advice": advise(procs), "autopsy": autopsy(procs, gantt=gantt), "mission": None}
     mission = MISSIONS.get(data.get("mission"))
     if mission:

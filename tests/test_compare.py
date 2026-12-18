@@ -21,3 +21,11 @@ def test_ties_return_all_best():
 def test_table_marks_best():
     t = comparison_table(compare_all(PRESETS["convoy"][1]))
     assert "best WT" in t and "FCFS" in t
+
+
+def test_auto_picks_lowest_wt():
+    from scheduler.compare import pick_best
+    from scheduler.presets import PRESETS
+    procs = PRESETS["preemption"][1]
+    best = pick_best(procs)
+    assert best in best_algorithms(compare_all(procs))

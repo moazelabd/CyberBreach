@@ -3,7 +3,7 @@ from tkinter import ttk, messagebox
 
 from scheduler.engine import ALL_NAMES
 from scheduler.presets import PRESETS
-from scheduler.compare import compare_all, best_algorithms
+from scheduler.compare import compare_all, best_algorithms, AUTO
 from scheduler.stepper import Stepper
 from .model import TaskTable
 from .gantt_layout import layout_gantt
@@ -80,7 +80,7 @@ class App(tk.Tk):
         ttk.Label(g, text="Algorithm:").pack(side="left")
         self.algo_var = tk.StringVar(value="FCFS")
         ttk.Combobox(g, textvariable=self.algo_var, state="readonly",
-                     values=ALL_NAMES, width=12).pack(side="left", padx=4)
+                     values=[AUTO] + ALL_NAMES, width=14).pack(side="left", padx=4)
         self.aging_var = tk.BooleanVar(value=False)
         ttk.Checkbutton(g, text="Priority aging", variable=self.aging_var).pack(side="left", padx=6)
         self.realistic_var = tk.BooleanVar(value=False)
@@ -239,7 +239,8 @@ class App(tk.Tk):
         for pid, r in rows.items():
             self.result_view.insert("", "end", values=(pid, r["CT"], r["TAT"], r["WT"], r["RT"]))
         self.avg_label.config(
-            text=f"Avg TAT = {avg['TAT']:.2f}   Avg WT = {avg['WT']:.2f}   Avg RT = {avg['RT']:.2f}")
+            text=(f"[Auto selected: {self.table.chosen}]   " if self.algo_var.get() == AUTO else "") +
+                 f"Avg TAT = {avg['TAT']:.2f}   Avg WT = {avg['WT']:.2f}   Avg RT = {avg['RT']:.2f}")
         self.show_score(self.table.score(self.gantt, avg))
         self.stepper = Stepper(self.table.procs, self.gantt)
         self.stepper.t = self.stepper.total  # show the whole run; Reset to step through it

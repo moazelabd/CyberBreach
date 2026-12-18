@@ -70,3 +70,11 @@ def test_advice_and_autopsy_through_model():
     assert t.advice()["recommended"] == "SRTF"
     g, _, _ = t.run("FCFS")
     assert t.autopsy(g, "Ping.sh")["wait"] == 9
+
+
+def test_auto_runs_best_algorithm():
+    from gui.model import TaskTable, AUTO
+    t = TaskTable(); t.load_preset("preemption")
+    gantt, rows, avg = t.run(AUTO)
+    assert t.chosen == "SRTF"
+    assert avg["WT"] == t.run("SRTF")[2]["WT"]

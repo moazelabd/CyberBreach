@@ -3,6 +3,19 @@ from .engine import run_algorithm
 from .metrics import compute_metrics, averages
 
 
+AUTO = "Auto (Best)"
+
+
+def pick_best(procs, aging=False, cs_cost=0):
+    """Name of the core algorithm with the lowest average waiting time (ties: first in FCFS, SJF, SRTF, Priority order)."""
+    best, low = None, None
+    for name in ALGORITHMS:
+        wt = averages(compute_metrics(procs, run_algorithm(name, procs, aging=aging, cs_cost=cs_cost)))["WT"]
+        if low is None or wt < low - 1e-9:
+            best, low = name, wt
+    return best
+
+
 def compare_all(procs, algorithms=None, extended=False):
     """Run every algorithm on the same task set.
 

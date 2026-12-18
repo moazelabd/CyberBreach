@@ -61,3 +61,10 @@ def test_game_round_and_judge(client):
     h = client.post("/api/judge", json={"procs": r["procs"], "choice": "FCFS", "hint": True}).get_json()
     assert h["recommended"]
     assert client.get("/game").status_code == 200
+
+
+def test_run_auto_reports_chosen_algorithm():
+    c = app.test_client()
+    procs = [{"pid": "A", "arrival": 0, "burst": 8, "priority": 2}, {"pid": "B", "arrival": 1, "burst": 2, "priority": 1}]
+    d = c.post("/api/run", json={"procs": procs, "algorithm": "Auto (Best)"}).get_json()
+    assert d["chosen"] in ("FCFS", "SJF", "SRTF", "Priority") and d["avg"]["WT"] >= 0

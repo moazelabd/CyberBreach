@@ -120,7 +120,7 @@ function show(d) {
   lastRun = d; drawGantt(d.gantt);
   const body = $("metrics").tBodies[0]; body.replaceChildren();
   for (const [pid, r] of Object.entries(d.rows)) { const tr = body.insertRow(); [pid, r.CT, r.TAT, r.WT, r.RT].forEach(v => td(tr, v)); }
-  text($("avg"), `Avg TAT ${d.avg.TAT.toFixed(2)}   Avg WT ${d.avg.WT.toFixed(2)}   Avg RT ${d.avg.RT.toFixed(2)}`);
+  text($("avg"), (payloadAlgo() === "Auto (Best)" ? `[Auto selected: ${d.chosen}]   ` : "") + `Avg TAT ${d.avg.TAT.toFixed(2)}   Avg WT ${d.avg.WT.toFixed(2)}   Avg RT ${d.avg.RT.toFixed(2)}`);
   text($("rank"), "RANK " + d.rank.rank + (d.rank.badge ? "  " + d.rank.badge : ""));
   text($("advice"), d.advice.message + " | " + d.advice.notes.join(" | ") + " | Autopsy: " + d.autopsy.text);
   const m = d.mission;
@@ -130,6 +130,7 @@ function show(d) {
   text($("ice"), m ? (m.ice.length ? "ICE LOCKDOWN: " + m.ice.join(", ") : "ICE: clear") + (m.passed ? "  -> BREACH SUCCESSFUL" : "  -> MISSION FAILED") : "ICE: -");
 }
 
+function payloadAlgo() { return $("algo").value; }
 function payload() { return {procs, algorithm: $("algo").value, aging: $("aging").checked, realistic: $("real").checked, mission}; }
 
 $("run").onclick = async () => { const d = await post("/api/run", payload()); if (d) show(d); };

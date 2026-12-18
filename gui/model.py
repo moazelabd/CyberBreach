@@ -2,6 +2,7 @@
 from scheduler.input import parse_process
 from scheduler.presets import PRESETS, MISSIONS
 from scheduler.engine import run_algorithm, ALL_NAMES
+from scheduler.compare import AUTO, pick_best
 from scheduler.metrics import compute_metrics, averages
 from scheduler.game import evaluate, grade, advise, autopsy
 
@@ -35,7 +36,10 @@ class TaskTable:
         self.mission = key if key in MISSIONS else None
 
     def run(self, algorithm, aging=False, cs_cost=0):
-        """Run one algorithm. Returns (gantt, rows, avg)."""
+        """Run one algorithm (or AUTO = the best core one). Returns (gantt, rows, avg); self.chosen = name used."""
+        if algorithm == AUTO:
+            algorithm = pick_best(self.procs, aging=aging, cs_cost=cs_cost)
+        self.chosen = algorithm
         gantt = run_algorithm(algorithm, self.procs, aging=aging, cs_cost=cs_cost)
         rows = compute_metrics(self.procs, gantt)
         return gantt, rows, averages(rows)
@@ -57,4 +61,4 @@ class TaskTable:
         return autopsy(self.procs, pid=pid, gantt=gantt)
 
 
-__all__ = ["TaskTable", "ALL_NAMES"]
+__all__ = ["TaskTable", "ALL_NAMES", "AUTO"]
