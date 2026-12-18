@@ -27,7 +27,7 @@ optional **Dynamic Priority Aging** / Anti-Starvation Protocol). Ties are broken
 **Metrics:** per-script CT, TAT, WT, RT plus averages. Input validation rejects negatives,
 zero burst, empty fields, non-numbers and duplicate names.
 
-**Game layer:**
+**Simulator game layer (`/simulator`):**
 - Firewall Trace Meter (average waiting time vs the mission limit) and ICE lockdown
   (a Priority-1 script that does not start within the ICE limit).
 - Missions: convoy effect, SRTF preemption, starvation, and **dual hazard** where no single
@@ -40,24 +40,40 @@ zero burst, empty fields, non-numbers and duplicate names.
 - **Single-cycle stepper** (Pause / Step +1 / Play) with a live PCB table
   (READY / RUNNING / PREEMPTED / DONE, remaining burst) and an event log with exact preemption cycles.
 
+**Arcade game (`/game`):** a real-time shooter built on the same scheduling engine.
+- Script bundles fall from the top at random (new random tasks every round, never fixed missions).
+  Each script has **HP** that grows with its difficulty (more tasks, longer bursts, a Priority-1 task),
+  so you shoot it down with rapid-fire lasers (hold Space or the mouse).
+- When a script is destroyed, a **decision popup with a countdown** asks which algorithm gives the
+  lowest average waiting time. Rounds are generated so one algorithm is clearly best and the others
+  are clearly worse (checked by `scheduler/rounds.py`).
+- Wrong pick or timeout raises the **Trace**; a Priority-1 script that waits too long gives an **ICE
+  strike**. 100% Trace or 3 strikes ends the run. Scripts that reach the bottom also raise the Trace.
+- **3 hints** (the Advisor), a **combo multiplier**, and **waves** that get faster; MLFQ joins the
+  options from wave 4.
+- **Power-ups** dropped by destroyed scripts: Shield (blocks one ICE strike), 2x score, +10s timer, +1 hint.
+- **Animated CPU replay** of the Gantt chart (your pick vs the best algorithm) after every decision.
+- **Sound effects** (Web Audio, mute with `M`) and a **high-score board** (saved in the browser).
+
 **Frontends:** Tkinter desktop GUI and a Flask website that runs the same Python
 engine (no duplicated logic).
 
-Not implemented: audio feedback, the x86 Assembly core, WebAssembly, leaderboard / mission sharing.
+Not implemented: the x86 Assembly core, WebAssembly, online leaderboard / mission sharing.
 
 ## Structure
 
 ```
 scheduler/process.py      Process + validation
 scheduler/algorithms.py   FCFS / SJF / SRTF / Priority(+aging) + MLFQ
-scheduler/engine.py       run_algorithm(): one entry point for CLI, GUI and web
+scheduler/engine.py       run_algorithm(): one entry point for GUI and web
 scheduler/metrics.py      CT, TAT, WT, RT + averages
 scheduler/compare.py      run everything on the same tasks + comparison table
 scheduler/game.py         trace meter, ICE, S-Rank, advisor, autopsy
 scheduler/presets.py      scenarios and mission limits
 scheduler/stepper.py      single-cycle stepper and PCB states
-scheduler/input.py        input parsing + validation, CLI input loop
+scheduler/rounds.py       random round generator + judging for the arcade game
+scheduler/input.py        input parsing + validation
 gui/                      Tkinter app, model (no tkinter), Gantt layout math
-web/                      Flask API + single-page UI
+web/                      Flask API + pages (home.html, index.html simulator, game.html arcade)
 tests/                    unit tests
 ```
