@@ -51,6 +51,9 @@ zero burst, empty fields, non-numbers and duplicate names.
   strike**. 100% Trace or 3 strikes ends the run. Scripts that reach the bottom also raise the Trace.
 - **3 hints** (the Advisor), a **combo multiplier**, and **waves** that get faster; MLFQ joins the
   options from wave 4.
+- **Changing objectives:** every round has its own goal, so the best algorithm is not always the same
+  (SRTF is optimal for waiting time, but with a context-switch cost SJF often wins, MLFQ wins on
+  response time, and Priority wins when the goal is the critical scripts).
 - **Boss wave** every 5th wave: a huge script with more tasks, 3x HP and 3x points, plus a guaranteed power-up.
 - **Enemy types:** Priority-1 scripts glow red with an ICE-risk tag; FAST scripts are small, quick, low-HP and worth +50%.
 - **Upgrades** after every wave (pick 1 of 3): rapid fire, power shots, triple cannon, longer timers, Trace patch, ICE repair.

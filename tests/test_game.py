@@ -81,9 +81,22 @@ def test_extended_overlay_in_comparison():
 
 
 def test_perfect_pick_never_causes_ice():
-    from scheduler.rounds import make_round, judge
+    from scheduler.rounds import make_round_full, judge
     for wave in (1, 3, 6):
         for i in range(40):
-            procs = make_round(wave, f"t{i}")
-            for b in judge(procs, "FCFS", wave)["best"]:
-                assert not judge(procs, b, wave)["ice"]
+            r = make_round_full(wave, f"t{i}")
+            for b in judge(r["procs"], "FCFS", wave, r["objective"])["best"]:
+                assert not judge(r["procs"], b, wave, r["objective"])["ice"]
+
+
+def test_objectives_change_the_winner():
+    from scheduler.rounds import make_round_full, judge
+    seen = {}
+    for i in range(80):
+        for wave in (1, 5):
+            r = make_round_full(wave, f"o{i}")
+            seen.setdefault(r["objective"], set()).update(judge(r["procs"], "FCFS", wave, r["objective"])["best"])
+            for b in judge(r["procs"], "FCFS", wave, r["objective"])["best"]:
+                assert not judge(r["procs"], b, wave, r["objective"])["ice"]
+    assert set(seen) == {"wt", "cs", "rt", "p1"}
+    assert seen["wt"] == {"SRTF"} and "MLFQ" in seen["rt"] and "SJF" in seen["cs"] and "Priority" in seen["p1"]

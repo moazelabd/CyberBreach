@@ -54,7 +54,7 @@
     </div>
     <div id="decide" class="hide">
       <h2 id="dtitle">INCOMING SCRIPTS</h2>
-      <p class="sub">Which algorithm gives the lowest average waiting time? Priority 1 = critical (ICE danger).</p>
+      <p class="sub" id="dq"></p>
       <table id="dtable"></table>
       <p id="pu" class="sub" style="margin:-4px 0 8px"></p>
       <div id="timer"><div></div></div>
@@ -277,6 +277,7 @@ async function openDecision(e) {
   mode = "decide"; cur = {e, picked: false};
   const d = await e.data; cur.d = d;
   show("decide"); $("hintmsg").textContent = ""; $("hints").textContent = S.hints;
+  $("dq").innerHTML = `<b style="color:${d.objective.key === "wt" ? "#7f93a6" : "#f5c84b"}">OBJECTIVE:</b> ${d.objective.text}. Priority 1 = critical (ICE danger).`;
   $("dtitle").textContent = (e.boss ? "BOSS " : e.fast ? "FAST " : "") + `SCRIPT BUNDLE #${e.id}`;
   $("dtable").innerHTML = "<tr><th>Script</th><th>Arrival</th><th>Burst</th><th>Priority</th></tr>" +
     d.procs.map(p => `<tr><td>${p.pid}</td><td>${p.arrival}</td><td>${p.burst}</td><td class="${p.priority===1?'p1':''}">${p.priority}</td></tr>`).join("");
@@ -293,7 +294,7 @@ async function pick(choice) {
   if (!cur || cur.picked) return; cur.picked = true;
   const left = Math.max(0, timerLeft);
   let j;
-  try { j = await api("/api/judge", {procs: cur.d.procs, choice, wave: S.wave}); }
+  try { j = await api("/api/judge", {procs: cur.d.procs, choice, wave: S.wave, objective: cur.d.objective.key}); }
   catch (err) { cur.picked = false; return; }
   let msg, cls;
   const mult = 1 + 0.25 * Math.min(S.combo, 8); let pts = 0;
@@ -344,7 +345,7 @@ $("replay").onclick = () => { if (lastJ) replay(lastJ); };
 function result(j, msg, cls, shielded) {
   lastJ = j; $("replay").classList.remove("hide");
   show("result"); $("rverdict").textContent = msg; $("rverdict").className = "verdict " + cls;
-  $("rline").textContent = `${j.choice}: average waiting ${j.avg_wt.toFixed(2)}  |  best ${j.best_wt.toFixed(2)}`;
+  $("rline").textContent = `${j.choice}: ${j.unit} ${j.avg_wt.toFixed(2)}  |  best ${j.best_wt.toFixed(2)}`;
   replay(j); $("rbest").textContent = j.best.join(" / ");
   $("rice").textContent = j.ice.length ? (shielded ? `SHIELD absorbed the ICE strike on ${j.ice.join(", ")}!` : `ICE STRIKE! ${j.ice.join(", ")} (Priority 1) waited too long.`) : "";
 }
@@ -397,7 +398,7 @@ $("cont").onclick = cont;
 $("hintbtn").onclick = async () => {
   if (!cur || cur.picked || S.hints <= 0) return;
   S.hints--; $("hints").textContent = S.hints;
-  const h = await api("/api/judge", {procs: cur.d.procs, choice: "FCFS", hint: true});
+  const h = await api("/api/judge", {procs: cur.d.procs, choice: "FCFS", hint: true, wave: S.wave, objective: cur.d.objective.key});
   $("hintmsg").textContent = h.message;
   document.querySelectorAll("#opts button").forEach(b => b.classList.toggle("rec", b.dataset.o === h.recommended));
 };
