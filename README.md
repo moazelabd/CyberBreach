@@ -56,6 +56,7 @@ zero burst, empty fields, non-numbers and duplicate names.
 - **Upgrades** after every wave (pick 1 of 3): rapid fire, power shots, triple cannon, longer timers, Trace patch, ICE repair.
 - **Power-ups** dropped by destroyed scripts: Shield (blocks one ICE strike), 2x score, +10s timer, +1 hint.
 - **Animated CPU replay** of the Gantt chart (your pick vs the best algorithm) after every decision.
+- **Pause** with Esc (also when the tab loses focus).
 - **Sound effects** (Web Audio, mute with `M`) and a **high-score board** (saved in the browser).
 
 **Frontends:** Tkinter desktop GUI and a Flask website that runs the same Python
