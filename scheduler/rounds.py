@@ -34,13 +34,22 @@ def _spread_ok(procs, wave):
     return wts[1] - wts[0] >= 0.5 and wts[-1] - wts[0] >= 1.5 and distinct >= min(4, len(wts))
 
 
+def _best_is_safe(procs, wave):
+    """The best algorithm must not cause an ICE strike: a perfect pick should never be punished."""
+    runs = {n: compute_metrics(procs, run_algorithm(n, procs)) for n in options_for(wave)}
+    wt = {n: averages(r)["WT"] for n, r in runs.items()}
+    low = min(wt.values())
+    return all(not any(p.priority == 1 and runs[n][p.pid]["RT"] > ICE_LIMIT for p in procs)
+               for n in wt if abs(wt[n] - low) < 1e-9)
+
+
 def make_round(wave=1, seed=None):
     """A random bundle of scripts with ONE clearly best algorithm and clearly different others.
     Later waves are bigger and more spread out."""
     rng = random.Random(seed)
     procs = _random_bundle(rng, wave)
-    for _ in range(300):
-        if _spread_ok(procs, wave):
+    for _ in range(600):
+        if _spread_ok(procs, wave) and _best_is_safe(procs, wave):
             break
         procs = _random_bundle(rng, wave)
     return procs

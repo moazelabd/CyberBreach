@@ -78,3 +78,12 @@ def test_autopsy_when_already_best():
 def test_extended_overlay_in_comparison():
     r = compare_all(PRESETS["convoy"][1], extended=True)
     assert set(r) == {"FCFS", "SJF", "SRTF", "Priority", "MLFQ"}
+
+
+def test_perfect_pick_never_causes_ice():
+    from scheduler.rounds import make_round, judge
+    for wave in (1, 3, 6):
+        for i in range(40):
+            procs = make_round(wave, f"t{i}")
+            for b in judge(procs, "FCFS", wave)["best"]:
+                assert not judge(procs, b, wave)["ice"]
