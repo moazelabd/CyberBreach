@@ -87,6 +87,7 @@ class App(tk.Tk):
         ttk.Checkbutton(g, text="Realistic Kernel Mode (+1 cycle per preemption)",
                         variable=self.realistic_var).pack(side="left", padx=6)
         ttk.Button(g, text="RUN", command=self.on_run).pack(side="left", padx=8)
+        ttk.Button(g, text="AUTO (Best)", command=self.on_auto).pack(side="left", padx=8)
         ttk.Button(g, text="Compare all", command=self.on_compare).pack(side="left")
 
     def _build_status(self):
@@ -226,6 +227,11 @@ class App(tk.Tk):
                  f"Avg RT {r['avg']['RT']:6.2f}" + ("   <- best WT" if n in best else "")
                  for n, r in results.items()]
         messagebox.showinfo("Algorithm comparison (core + MLFQ)", "\n".join(lines))
+
+    def on_auto(self):
+        """Run every core algorithm and execute the one with the lowest average waiting time."""
+        self.algo_var.set(AUTO)
+        self.on_run()
 
     def on_run(self):
         try:
