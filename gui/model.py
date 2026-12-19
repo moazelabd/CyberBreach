@@ -38,7 +38,8 @@ class TaskTable:
     def run(self, algorithm, aging=False, cs_cost=0):
         """Run one algorithm (or AUTO = the best core one). Returns (gantt, rows, avg); self.chosen = name used."""
         if algorithm == AUTO:
-            algorithm = pick_best(self.procs, aging=aging, cs_cost=cs_cost)
+            algorithm = pick_best(self.procs, aging=aging, cs_cost=cs_cost,
+                                  mission=MISSIONS.get(self.mission))
         self.chosen = algorithm
         gantt = run_algorithm(algorithm, self.procs, aging=aging, cs_cost=cs_cost)
         rows = compute_metrics(self.procs, gantt)

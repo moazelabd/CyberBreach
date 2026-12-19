@@ -78,3 +78,14 @@ def test_auto_runs_best_algorithm():
     gantt, rows, avg = t.run(AUTO)
     assert t.chosen == "SRTF"
     assert avg["WT"] == t.run("SRTF")[2]["WT"]
+
+
+def test_auto_survives_every_mission():
+    from gui.model import TaskTable, AUTO
+    from scheduler.presets import MISSIONS
+    for key in MISSIONS:
+        t = TaskTable(); t.load_preset(key)
+        gantt, rows, avg = t.run(AUTO)
+        assert t.score(gantt, avg)["mission"]["passed"], (key, t.chosen)
+    t = TaskTable(); t.load_preset("dual_hazard"); t.run(AUTO)
+    assert t.chosen == "MLFQ"

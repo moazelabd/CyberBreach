@@ -6,13 +6,26 @@ from .metrics import compute_metrics, averages
 AUTO = "Auto (Best)"
 
 
-def pick_best(procs, aging=False, cs_cost=0):
-    """Name of the core algorithm with the lowest average waiting time (ties: first in FCFS, SJF, SRTF, Priority order)."""
-    best, low = None, None
-    for name in ALGORITHMS:
-        wt = averages(compute_metrics(procs, run_algorithm(name, procs, aging=aging, cs_cost=cs_cost)))["WT"]
-        if low is None or wt < low - 1e-9:
-            best, low = name, wt
+def pick_best(procs, aging=False, cs_cost=0, mission=None):
+    """Algorithm Auto should run.
+
+    No mission: the core algorithm with the lowest average waiting time.
+    With a mission ({"wt_limit", "ice_limit"}): MLFQ is also considered, and an algorithm that
+    survives BOTH defenses (Trace < 100% and no ICE lockdown) beats any that does not; among
+    equals the lowest average waiting time wins. Ties keep the FCFS, SJF, SRTF, Priority order.
+    """
+    from .game import evaluate
+    names = list(ALGORITHMS) + (list(EXTENDED) if mission else [])
+    best, best_key = None, None
+    for name in names:
+        g = run_algorithm(name, procs, aging=aging, cs_cost=cs_cost)
+        wt = averages(compute_metrics(procs, g))["WT"]
+        failed = 0
+        if mission:
+            failed = 0 if evaluate(procs, g, mission["wt_limit"], mission["ice_limit"])["passed"] else 1
+        key = (failed, wt)
+        if best_key is None or key[0] < best_key[0] or (key[0] == best_key[0] and key[1] < best_key[1] - 1e-9):
+            best, best_key = name, key
     return best
 
 

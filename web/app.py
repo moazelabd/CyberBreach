@@ -98,7 +98,7 @@ def run():
         name = data.get("algorithm", "FCFS")
         aging, cs = bool(data.get("aging")), 1 if data.get("realistic") else 0
         if name == AUTO:
-            name = pick_best(procs, aging=aging, cs_cost=cs)
+            name = pick_best(procs, aging=aging, cs_cost=cs, mission=MISSIONS.get(data.get("mission")))
         gantt = run_algorithm(name, procs, aging=aging, cs_cost=cs)
     except ValueError as e:
         return _error(e)
