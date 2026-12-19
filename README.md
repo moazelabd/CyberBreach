@@ -51,6 +51,9 @@ zero burst, empty fields, non-numbers and duplicate names.
   strike**. 100% Trace or 3 strikes ends the run. Scripts that reach the bottom also raise the Trace.
 - **3 hints** (the Advisor), a **combo multiplier**, and **waves** that get faster; MLFQ joins the
   options from wave 4.
+- **Boss wave** every 5th wave: a huge script with more tasks, 3x HP and 3x points, plus a guaranteed power-up.
+- **Enemy types:** Priority-1 scripts glow red with an ICE-risk tag; FAST scripts are small, quick, low-HP and worth +50%.
+- **Upgrades** after every wave (pick 1 of 3): rapid fire, power shots, triple cannon, longer timers, Trace patch, ICE repair.
 - **Power-ups** dropped by destroyed scripts: Shield (blocks one ICE strike), 2x score, +10s timer, +1 hint.
 - **Animated CPU replay** of the Gantt chart (your pick vs the best algorithm) after every decision.
 - **Sound effects** (Web Audio, mute with `M`) and a **high-score board** (saved in the browser).

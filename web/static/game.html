@@ -31,6 +31,7 @@
   #clock { color:#f5c84b; font-weight:bold; margin:0 0 8px; }
   .board { width:auto; min-width:300px; } .board td.me { color:#f5c84b; font-weight:bold; }
   #pname { background:#16212d; color:#e6edf3; border:2px solid #25364a; border-radius:8px; padding:8px 12px; font:inherit; width:150px; }
+  .card { width:230px; text-align:left; line-height:1.5; } .card b { display:block; font-size:18px; color:var(--fg); margin-bottom:4px; }
   .legend span { margin-right:14px; font-size:13px; color:var(--dim); }
   .verdict { font-size:26px; font-weight:bold; margin:4px 0; }
   .ok { color:var(--fg); } .bad { color:var(--pink); }
@@ -69,6 +70,11 @@
       <p id="rice" class="bad"></p>
       <button id="cont">CONTINUE ▶</button> <button id="replay">↻ REPLAY</button>
     </div>
+    <div id="shop" class="hide">
+      <h2>WAVE CLEARED // UPGRADE</h2>
+      <p class="sub">Pick one upgrade (click or press 1-3).</p>
+      <div class="opts" id="shopopts"></div>
+    </div>
     <div id="over" class="hide">
       <h2 style="color:var(--pink)">TRACE COMPLETE // YOU'RE CAUGHT</h2>
       <p id="oline"></p>
@@ -87,7 +93,8 @@ let lastTickSec = 99, held = false, S, keys = {}, last = 0, mouseX = null, cur =
 function reset() {
   S = {x: W/2, bullets: [], enemies: [], parts: [], floats: [], trace: 0, strikes: 0, score: 0, wave: 1, kills: 0,
        hints: 3, spawn: 0, fireCd: 0, flash: 0, t: 0, combo: 0, muzzle: 0, shake: 0,
-       drops: [], pu: {shield: false, x2: false, slow: false}};
+       drops: [], pu: {shield: false, x2: false, slow: false}, bossWave: 0, banner: 0,
+       up: {cd: 0.09, dmg: 1, time: 0, triple: false, n: {}}};
 }
 reset();
 
@@ -124,6 +131,8 @@ const SFX = {
   ice: () => [0, 0.18, 0.36].forEach((d, i) => tone(i % 2 ? 500 : 900, i % 2 ? 500 : 900, 0.14, "square", 0.06, d)),
   pickup: () => { tone(500, 1100, 0.14, "square", 0.05); tone(1100, 1500, 0.1, "square", 0.04, 0.12); },
   tick: () => tone(1000, 1000, 0.04, "square", 0.03),
+  boss: () => [0, 0.3, 0.6].forEach(d => { tone(180, 120, 0.25, "sawtooth", 0.09, d); tone(360, 240, 0.25, "square", 0.04, d); }),
+  up: () => { tone(400, 800, 0.1, "triangle", 0.06); tone(800, 1600, 0.2, "triangle", 0.06, 0.1); },
   over: () => [440, 330, 247, 165].forEach((f, i) => tone(f, f * 0.9, 0.3, "sawtooth", 0.07, i * 0.2)),
 };
 function setMute(m) { muted = m; $("mute").textContent = "SOUND: " + (m ? "OFF" : "ON") + " (M)"; }
@@ -156,15 +165,27 @@ function hpFor(procs) {
 }
 function spawn() {
   const seed = Math.random().toString(36).slice(2);
-  const e = {x: 60 + Math.random() * (W - 120), y: -40, w: 156, h: 62,
-             vy: 60 + S.wave * 11, id: Math.floor(Math.random() * 900 + 100), data: null};
-  e.data = api(`/api/round?wave=${S.wave}&seed=${seed}`).then(d => (e.n = d.procs.length, e.p1 = d.procs.some(p => p.priority === 1), e.maxhp = e.hp = hpFor(d.procs), d));
+  const fast = S.wave >= 2 && Math.random() < 0.18;   // FAST script: small, quick, low HP, +50% points
+  const e = {x: 60 + Math.random() * (W - 120), y: -40, w: fast ? 112 : 156, h: fast ? 50 : 62, fast,
+             vy: (60 + S.wave * 11) * (fast ? 1.8 : 1), id: Math.floor(Math.random() * 900 + 100), data: null};
+  e.data = api(`/api/round?wave=${S.wave}&seed=${seed}`).then(d => (e.n = d.procs.length, e.p1 = d.procs.some(p => p.priority === 1),
+    e.maxhp = e.hp = fast ? Math.max(4, Math.round(hpFor(d.procs) * 0.6)) : hpFor(d.procs), d));
+  S.enemies.push(e);
+}
+// BOSS (every 5th wave): huge script, more tasks, 3x HP, slow, 3x points, guaranteed power-up
+function spawnBoss() {
+  S.bossWave = S.wave; S.banner = 2.5; SFX.boss();
+  const seed = Math.random().toString(36).slice(2);
+  const e = {x: W / 2, y: -110, w: 270, h: 100, boss: true, vy: 38 + S.wave * 4, id: Math.floor(Math.random() * 900 + 100), data: null};
+  e.data = api(`/api/round?wave=${S.wave + 3}&seed=${seed}`).then(d => (e.n = d.procs.length, e.p1 = d.procs.some(p => p.priority === 1),
+    e.maxhp = e.hp = hpFor(d.procs) * 3, d));
   S.enemies.push(e);
 }
 function fire() {
   if (mode !== "play" || S.fireCd > 0) return;
   S.bullets.push({x: S.x - 9, y: FLOOR + 8, py: FLOOR + 8}, {x: S.x + 9, y: FLOOR + 8, py: FLOOR + 8});
-  S.fireCd = 0.09; S.muzzle = 0.06; SFX.shoot();
+  if (S.up.triple) S.bullets.push({x: S.x, y: FLOOR, py: FLOOR});
+  S.fireCd = S.up.cd; S.muzzle = 0.06; SFX.shoot();
 }
 
 function update(dt) {
@@ -175,19 +196,22 @@ function update(dt) {
   if (keys.ArrowRight || keys.d) S.x += sp * dt;
   if (mouseX !== null) S.x += (mouseX - S.x) * Math.min(1, dt * 14);
   S.x = Math.max(30, Math.min(W - 30, S.x));
+  S.banner = Math.max(0, S.banner - dt);
+  const bossAlive = S.enemies.some(e => e.boss);
+  if (S.wave % 5 === 0 && S.bossWave !== S.wave && !bossAlive) { spawnBoss(); S.spawn = 3; }
   S.spawn -= dt;
-  if (S.spawn <= 0) { spawn(); S.spawn = Math.max(1.3, 2.8 - S.wave * 0.2); }
+  if (S.spawn <= 0 && !bossAlive) { spawn(); S.spawn = Math.max(1.3, 2.8 - S.wave * 0.2); }
   S.bullets.forEach(b => { b.py = b.y; b.y -= 1150 * dt; });
   S.bullets = S.bullets.filter(b => b.y > -10);
   for (const e of S.enemies) e.y += e.vy * dt;
   for (const b of S.bullets) for (const e of S.enemies) {
     if (!e.hit && e.hp > 0 && b.x > e.x - e.w/2 && b.x < e.x + e.w/2 && b.y < e.y + e.h && b.py > e.y) {
-      b.y = -99; e.hp--; e.flashT = 0.12; burst(b.x, e.y + e.h, 3, "#39ff88"); if (e.hp > 0 && Math.random() < 0.5) SFX.hit();
+      b.y = -99; e.hp -= S.up.dmg; e.flashT = 0.12; burst(b.x, e.y + e.h, 3, "#39ff88"); if (e.hp > 0 && Math.random() < 0.5) SFX.hit();
       if (e.hp <= 0) { burst(e.x, e.y + e.h, 14, "#ffffff"); e.hit = true; S.shake = 0.15; SFX.open(); openDecision(e); return; }
     }
   }
   for (const e of S.enemies) if (e.y > FLOOR - 10 && !e.hit) {
-    e.dead = true; S.trace = Math.min(100, S.trace + 12); S.flash = 0.4; S.combo = 0; S.shake = 0.3; SFX.wrong();
+    e.dead = true; S.trace = Math.min(100, S.trace + (e.boss ? 35 : 12)); S.flash = 0.4; S.combo = 0; S.shake = 0.3; SFX.wrong();
   }
   S.enemies = S.enemies.filter(e => !e.dead && !e.done);
   for (const d of S.drops) {
@@ -234,7 +258,7 @@ function checkOver() {
   }
 }
 
-function show(id) { for (const k of ["menu","decide","result","over"]) $(k).classList.toggle("hide", k !== id); $("ov").hidden = false;
+function show(id) { for (const k of ["menu","decide","result","shop","over"]) $(k).classList.toggle("hide", k !== id); $("ov").hidden = false;
   if (id === "menu") $("mboard").innerHTML = boardHTML(loadBoard()); }
 $("savename").onclick = () => {
   if (!lastEntry) return;
@@ -248,12 +272,12 @@ async function openDecision(e) {
   mode = "decide"; cur = {e, picked: false};
   const d = await e.data; cur.d = d;
   show("decide"); $("hintmsg").textContent = ""; $("hints").textContent = S.hints;
-  $("dtitle").textContent = `SCRIPT BUNDLE #${e.id}`;
+  $("dtitle").textContent = (e.boss ? "BOSS " : e.fast ? "FAST " : "") + `SCRIPT BUNDLE #${e.id}`;
   $("dtable").innerHTML = "<tr><th>Script</th><th>Arrival</th><th>Burst</th><th>Priority</th></tr>" +
     d.procs.map(p => `<tr><td>${p.pid}</td><td>${p.arrival}</td><td>${p.burst}</td><td class="${p.priority===1?'p1':''}">${p.priority}</td></tr>`).join("");
   $("opts").innerHTML = d.options.map((o, i) => `<button data-o="${o}">${i+1}. ${o}</button>`).join("");
   document.querySelectorAll("#opts button").forEach(b => b.onclick = () => pick(b.dataset.o));
-  timerMax = timerLeft = Math.max(12, 30 - S.wave * 1.5) + (S.pu.slow ? 10 : 0);
+  timerMax = timerLeft = Math.max(12, 30 - S.wave * 1.5) + S.up.time + (S.pu.slow ? 10 : 0);
   if (S.pu.slow) S.pu.slow = false;
   const act = [S.pu.shield && "SHIELD", S.pu.x2 && "2x SCORE"].filter(Boolean);
   $("pu").textContent = act.length ? "Active: " + act.join(", ") : "";
@@ -271,6 +295,9 @@ async function pick(choice) {
   if (j.verdict === "perfect") { S.trace = Math.max(0, S.trace - 8); pts = Math.round((100 + left * 10) * mult); S.combo++; msg = "PERFECT"; cls = "ok"; }
   else if (j.verdict === "ok") { pts = Math.round((50 + left * 5) * mult); S.combo++; msg = "GOOD ENOUGH"; cls = "ok"; }
   else { S.trace = Math.min(100, S.trace + Math.min(30, 8 + Math.round(j.delta * 8))); S.combo = 0; msg = "WRONG CALL"; cls = "bad"; }
+  if (pts && cur.e.boss) { pts *= 3; msg += " (BOSS x3)"; }
+  else if (pts && cur.e.fast) pts = Math.round(pts * 1.5);
+  if (j.verdict === "bad" && cur.e.boss) S.trace = Math.min(100, S.trace + 10);
   if (pts && S.pu.x2) { pts *= 2; S.pu.x2 = false; msg += " (2x)"; }
   S.score += pts; cur.pts = pts;
   let shielded = false;
@@ -320,13 +347,37 @@ function cont() {
   if (mode === "over") return;
   stopReplay();
   if (cur) { cur.e.done = true; explode(cur.e, cur.pts || 0); SFX.boom();
-    if (Math.random() < 0.4) S.drops.push({x: Math.max(30, Math.min(W - 30, cur.e.x)), y: cur.e.y + 20, type: ["shield", "x2", "slow", "hint"][Math.floor(Math.random() * 4)]}); }
-  S.kills++; if (S.kills % 4 === 0) S.wave++;
+    if (cur.e.boss || Math.random() < 0.4) S.drops.push({x: Math.max(30, Math.min(W - 30, cur.e.x)), y: cur.e.y + 20, type: ["shield", "x2", "slow", "hint"][Math.floor(Math.random() * 4)]}); }
+  S.kills++; const waveUp = S.kills % 4 === 0; if (waveUp) S.wave++;
   cur = null;
   if (S.trace >= 100 || S.strikes >= 3) { checkOver(); return; }
+  if (waveUp) { openShop(); return; }
   mode = "play"; $("ov").hidden = true; last = performance.now();
 }
 
+// ---------- upgrades between waves (pick 1 of 3) ----------
+const UPG = [
+  {k: "rapid", t: "RAPID FIRE", d: "Fire rate +25%", ok: () => S.up.cd > 0.05, f: () => S.up.cd = Math.max(0.045, S.up.cd * 0.75)},
+  {k: "power", t: "POWER SHOTS", d: "+1 damage per bullet", ok: () => S.up.dmg < 4, f: () => S.up.dmg++},
+  {k: "triple", t: "TRIPLE CANNON", d: "Third laser down the middle", ok: () => !S.up.triple, f: () => S.up.triple = true},
+  {k: "time", t: "OVERCLOCK", d: "+3s on every decision timer", ok: () => S.up.time < 12, f: () => S.up.time += 3},
+  {k: "trace", t: "FIREWALL PATCH", d: "Trace -25% now", ok: () => S.trace > 0, f: () => S.trace = Math.max(0, S.trace - 25)},
+  {k: "ice", t: "ICE REPAIR", d: "Remove 1 ICE strike (or gain a Shield)", ok: () => true, f: () => { if (S.strikes > 0) S.strikes--; else S.pu.shield = true; }},
+];
+let shopChoices = [];
+function openShop() {
+  mode = "shop"; SFX.up();
+  const pool = UPG.filter(u => u.ok()).sort(() => Math.random() - 0.5);
+  shopChoices = pool.slice(0, 3);
+  $("shopopts").innerHTML = shopChoices.map((u, i) => `<button class="card" data-i="${i}"><b>${i + 1}. ${u.t}</b>${u.d}</button>`).join("");
+  document.querySelectorAll("#shopopts button").forEach(b => b.onclick = () => chooseUpgrade(+b.dataset.i));
+  show("shop");
+}
+function chooseUpgrade(i) {
+  const u = shopChoices[i]; if (!u || mode !== "shop") return;
+  u.f(); S.up.n[u.t] = (S.up.n[u.t] || 0) + 1; SFX.pickup();
+  mode = "play"; $("ov").hidden = true; last = performance.now();
+}
 $("start").onclick = () => { reset(); mode = "play"; $("ov").hidden = true; last = performance.now(); };
 $("again").onclick = () => { reset(); mode = "play"; $("ov").hidden = true; last = performance.now(); };
 $("cont").onclick = cont;
@@ -342,6 +393,7 @@ addEventListener("keydown", e => {
   if (e.key === "m" || e.key === "M") { setMute(!muted); audio(); }
   keys[e.key] = true; audio();
   if (e.key === " ") { e.preventDefault(); fire(); }
+  if (mode === "shop" && /^[1-3]$/.test(e.key)) chooseUpgrade(+e.key - 1);
   if (mode === "decide" && cur && cur.d && /^[1-9]$/.test(e.key)) { const o = cur.d.options[+e.key - 1]; if (o) pick(o); }
   if ((e.key === "Enter" || e.key === " ") && mode === "decide" && !$("result").classList.contains("hide")) cont();
   else if (e.key === "Enter" && !$("result").classList.contains("hide")) cont();
@@ -374,8 +426,11 @@ function draw() {
     const hot = e === target, lock = e.hit;
     ctx.save();
     if (hot || lock) { ctx.shadowColor = hot ? "#ff5c93" : "#39ff88"; ctx.shadowBlur = 20; }
-    rr(e.x - e.w/2, e.y, e.w, e.h, 8); ctx.fillStyle = "#0f1a27"; ctx.fill();
-    ctx.lineWidth = 2; ctx.strokeStyle = hot ? "#ff5c93" : lock ? "#39ff88" : "#2b4560"; ctx.stroke();
+    else if (e.boss) { ctx.shadowColor = "#ff8a3d"; ctx.shadowBlur = 22; }
+    else if (e.p1) { ctx.shadowColor = "#ff2d6f"; ctx.shadowBlur = 10 + 8 * Math.sin(S.t * 6); }   // ICE-risk glow
+    else if (e.fast) { ctx.shadowColor = "#4dd0ff"; ctx.shadowBlur = 10; }
+    rr(e.x - e.w/2, e.y, e.w, e.h, 8); ctx.fillStyle = e.boss ? "#1d1410" : e.p1 ? "#1d0f18" : "#0f1a27"; ctx.fill();
+    ctx.lineWidth = e.boss ? 3 : 2; ctx.strokeStyle = hot ? "#ff5c93" : lock ? "#39ff88" : e.boss ? "#ff8a3d" : e.p1 ? "#c2305f" : e.fast ? "#4dd0ff" : "#2b4560"; ctx.stroke();
     ctx.restore();
     ctx.save(); rr(e.x - e.w/2, e.y, e.w, e.h, 8); ctx.clip();
     ctx.fillStyle = "#16283a"; ctx.fillRect(e.x - e.w/2, e.y, e.w, 18);
@@ -386,9 +441,11 @@ function draw() {
       ctx.fillStyle = "#16212d"; rr(bx, by, e.w, 7, 3); ctx.fill();
       if (f > 0) { ctx.fillStyle = f > 0.5 ? "#39ff88" : f > 0.25 ? "#f5c84b" : "#ff5c93"; rr(bx, by, Math.max(4, e.w * f), 7, 3); ctx.fill(); } }
     ctx.textAlign = "left"; ctx.fillStyle = "#e6edf3"; ctx.font = "13px Consolas, 'Courier New', monospace";
-    ctx.fillText("script_" + e.id + ".exe", e.x - e.w/2 + 10, e.y + 38);
+    ctx.fillText((e.boss ? "BOSS_" : "script_") + e.id + ".exe", e.x - e.w/2 + 10, e.y + 38);
+    if (e.boss || e.fast) { const c = e.boss ? "#ff8a3d" : "#4dd0ff"; ctx.fillStyle = c; rr(e.x + e.w/2 - 52, e.y + 3, 46, 13, 3); ctx.fill();
+      ctx.fillStyle = "#0b0f14"; ctx.font = "bold 10px Consolas, 'Courier New', monospace"; ctx.fillText(e.boss ? "BOSS" : "FAST", e.x + e.w/2 - 46, e.y + 13); }
     ctx.fillStyle = "#7f93a6"; ctx.font = "12px Consolas, 'Courier New', monospace"; ctx.fillText((e.n || "?") + " tasks", e.x - e.w/2 + 10, e.y + 54);
-    if (e.p1) { ctx.fillStyle = "#ff5c93"; rr(e.x - e.w/2 + 82, e.y + 44, 24, 13, 3); ctx.fill(); ctx.fillStyle = "#0b0f14"; ctx.font = "bold 10px Consolas, 'Courier New', monospace"; ctx.fillText("P1", e.x - e.w/2 + 86, e.y + 54); }
+    if (e.p1) { ctx.fillStyle = "#ff5c93"; rr(e.x + e.w/2 - 34, e.y + e.h - 19, 26, 13, 3); ctx.fill(); ctx.fillStyle = "#0b0f14"; ctx.font = "bold 10px Consolas, 'Courier New', monospace"; ctx.fillText("ICE", e.x + e.w/2 - 30, e.y + e.h - 9); }
   }
   if (target && mode === "play") {  // lock-on brackets + beams
     const x0 = target.x - target.w/2 - 8, x1 = target.x + target.w/2 + 8, y0 = target.y - 8, y1 = target.y + target.h + 8, L = 14;
@@ -444,6 +501,10 @@ function draw() {
   ctx.fillStyle = "#7f93a6"; ctx.fillText("ICE", W - 124, 618);
   for (let i = 0; i < 3; i++) { hex(W - 80 + i * 28, 612, 11); ctx.fillStyle = i < S.strikes ? "#ff5c93" : "#16212d"; ctx.fill(); ctx.strokeStyle = i < S.strikes ? "#ff5c93" : "#2b4560"; ctx.lineWidth = 2; ctx.stroke(); }
   ctx.fillStyle = "#7f93a6"; ctx.font = "11px Consolas, 'Courier New', monospace"; ctx.textAlign = "left"; ctx.fillText("Move: arrows / mouse   Fire: hold space / click", 24, 80);
+  const ups = Object.entries(S.up.n).map(([k, v]) => k + (v > 1 ? " x" + v : "")).join("  ");
+  if (ups) { ctx.fillStyle = "#4b6378"; ctx.font = "11px Consolas, 'Courier New', monospace"; ctx.fillText("UPGRADES: " + ups, 24, 96); }
+  if (S.banner > 0) { ctx.globalAlpha = Math.min(1, S.banner) * (0.6 + 0.4 * Math.sin(S.t * 14)); ctx.fillStyle = "#ff5c93"; ctx.textAlign = "center";
+    ctx.font = "bold 30px Consolas, 'Courier New', monospace"; ctx.shadowColor = "#ff5c93"; ctx.shadowBlur = 18; ctx.fillText("WARNING // BOSS INCOMING", W / 2, 150); ctx.shadowBlur = 0; ctx.globalAlpha = 1; }
   let bx = W - 24; ctx.textAlign = "center";
   for (const k of ["x2", "shield"]) if (S.pu[k]) { const u = PU[k]; bx -= 54; ctx.fillStyle = "#16212d"; rr(bx, 66, 50, 20, 10); ctx.fill(); ctx.strokeStyle = u.c; ctx.lineWidth = 1.5; ctx.stroke();
     ctx.fillStyle = u.c; ctx.font = "bold 11px Consolas, 'Courier New', monospace"; ctx.fillText(k === "x2" ? "2x" : "SHIELD", bx + 25, 80); }
